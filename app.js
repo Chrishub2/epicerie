@@ -761,34 +761,16 @@ const PREF_SEULE = 'liste.seule';   // liste des produits seulement, sans colonn
 const lirePref = (k) => { try { return localStorage.getItem(k) === '1'; } catch { return false; } };
 const ecrirePref = (k, oui) => { try { localStorage.setItem(k, oui ? '1' : '0'); } catch { /* navigation privée */ } };
 
-/** Bannières en colonnes : celles dont au moins une succursale est « à considérer ». */
 /**
- * Bannières affichées (puces et colonnes) : actives ET avec une circulaire en cours, c.-à-d. au moins un
- * rabais de circulaire non annulé, commencé et pas encore fini. Aucune n'en a (données vides, démo) → toutes les actives.
+ * Bannières affichées (puces et colonnes) : toutes celles que Chris a choisies (actives dans Magasins).
+ * v170 (demande de Chris) : fin des règles v77 (circulaire en cours) et v79 (rabais sur un article de la liste).
  */
 function banColonnes() {
-  const actives = BANNIERES_MAGASIN.filter((b) => banniereActive(b));
-  const auj = jourQuebec(); // date du Québec (pas UTC : une circulaire finie « ce soir » reste jusqu'à minuit)
-  const avecCirc = new Set((S.get().prix || [])
-    .filter((p) => p.type === 'circulaire' && !p.annule && p.fin && p.fin >= auj && (!p.debut || p.debut <= auj))
-    .map((p) => p.banniere));
-  const cols = actives.filter((b) => avecCirc.has(b));
-  return cols.length ? cols : actives;
+  return BANNIERES_MAGASIN.filter((b) => banniereActive(b));
 }
 
 /** Une offre affichée comme rabais (en couleur dans la case) : circulaire, économie sur le régulier ou rabais perso. */
 const estRabais = (o) => !!(o.perso || o.economie || (o.type && o.type !== 'regulier'));
-
-/**
- * Parmi les bannières retenues, seulement celles qui ont au moins un rabais sur un article de la liste.
- * Aucune n'en a → on garde toutes les bannières retenues (sinon le tableau serait vide).
- */
-function banAvecRabaisListe(base, articles) {
-  const avec = new Set();
-  for (const a of articles) for (const o of offresArticle(a)) if (o.pu != null && !o.perso && estRabais(o)) avec.add(o.banniere);
-  const cols = base.filter((b) => avec.has(b));
-  return cols.length ? cols : base;
-}
 
 /** Clé d'arrêt → bannière (« perso:IGA Extra Varennes » → iga). */
 function banDeCle(cle) {
@@ -1294,8 +1276,8 @@ function vueListe(v) {
   const photo = lirePref(PREF_PHOTO);
   const seule = lirePref(PREF_SEULE);
   const lignes = e.liste.map((l) => ({ l, a: e.articles.find((x) => x.id === l.articleId) })).filter((x) => x.a);
-  // Colonnes : bannières avec une circulaire en cours ET au moins un rabais sur un article de la liste
-  const cols = banAvecRabaisListe(banColonnes(), lignes.map((x) => x.a));
+  // Colonnes : toutes les bannières choisies dans Magasins (v170)
+  const cols = banColonnes();
   const toutes = lignes.map(({ l, a }) => rangeeListe(l, a, cols));
   // Préparation : ce qui reste à acheter (les articles déjà « dans le panier » sont dans le mode épicerie)
   const rangees = toutes.filter((r) => !r.l.coche);
