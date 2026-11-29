@@ -394,6 +394,11 @@ body.pc-large .pc-pres + .plan, body.pc-large .pc-pres + .plan-bilan { margin-to
 .pcn-panneau { position: sticky; top: calc(var(--haut-entete, 0px) + 12px); display: flex; flex-direction: column; gap: 14px;
   max-height: calc(100vh - var(--haut-entete, 0px) - 100px); overflow-y: auto; }
 body.pc-large .pcn-panneau .plan { max-width: none; margin: 0; }
+/* v171 : fenêtre réduite (1000 à 1399 px) → panneau et colonnes de rayons plus étroits */
+@media (max-width: 1399px) {
+  .pcn { grid-template-columns: 1fr 340px; gap: 16px; }
+  .pcn-rayons { columns: 290px; }
+}
 .pcn-carte { background: var(--carte); border: 1px solid var(--ligne); border-radius: 14px; padding: 10px 12px; font-size: 13px; }
 .pcn-carte h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--doux); }
 .pcn-carte .plan-l + .plan-l { border-top: 1px solid var(--ligne); }

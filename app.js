@@ -1328,8 +1328,10 @@ function vueListe(v) {
   // Largeur fixe : sans largeur de tableau, le navigateur élargit la colonne produit au nom le plus long
   // v141 : colonnes de bannière 72 → 86 px (« 9,99 $ · 850 g » en entier)
   // v169 : sur le PC (présentation Actuelle), colonne produit plus large et colonnes de bannière étirées sur la fenêtre
-  const LP = photo ? 52 : pc ? 300 : 184;
-  const dispo = pc ? document.documentElement.clientWidth / (Number(v.style.zoom) || 1) - 48 - LP - 72 - 40 : 0;
+  // v171 : fenêtre réduite → la colonne produit rétrécit (300 → 200 px) avant que le tableau ne déborde
+  const W = pc ? document.documentElement.clientWidth / (Number(v.style.zoom) || 1) - 48 : 0;
+  const LP = photo ? 52 : pc ? Math.max(200, Math.min(300, W - 112 - cols.length * 86)) : 184;
+  const dispo = pc ? W - LP - 72 - 40 : 0;
   const LC = pc && cols.length ? Math.max(86, Math.min(190, Math.floor(dispo / cols.length))) : 86;
   const largeur = LP + 72 + cols.length * LC + 40;
   // Deux tableaux de mêmes colonnes : la tête (bannières, totaux) flotte en haut pendant le défilement,
@@ -1451,7 +1453,8 @@ function vueListe(v) {
 // Écran large avec souris seulement : le téléphone ne change pas.
 // ---------------------------------------------------------------------
 const PREF_PRES_PC = 'liste.pc.presentation';   // « nouvelle » ou « actuelle » (ce PC)
-const estPC = () => matchMedia('(min-width: 1600px) and (hover: hover) and (pointer: fine)').matches;
+// v171 : seuil 1600 → 1000 px — une fenêtre réduite garde la pleine largeur au lieu de la colonne du téléphone
+const estPC = () => matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)').matches;
 function presentationPC() {
   try { return localStorage.getItem(PREF_PRES_PC) === 'actuelle' ? 'actuelle' : 'nouvelle'; } catch { return 'nouvelle'; }
 }
