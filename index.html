@@ -369,6 +369,35 @@ header select option { color: #000; }
 .bandeau-demo { background: var(--ambre-fond); color: var(--ambre); font-size: 13px; padding: 6px 16px; }
 .bandeau-demo.ok { background: var(--vert-fond); color: var(--vert); }
 main { padding: 12px 16px; max-width: 720px; margin: 0 auto; }
+/* v169 — Liste en pleine fenêtre sur le PC (maquette liste-pc-v2) : Prépa. seulement, écran large avec souris */
+body.pc-large main { max-width: none; padding: 16px 24px 90px; }
+body.pc-large .plan { max-width: 760px; }
+.pc-pres { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin: 0 0 12px; font-size: 12px; }
+.pc-pres .seg-gr { margin: 0; width: 240px; }
+body.pc-large .pc-pres + .plan, body.pc-large .pc-pres + .plan-bilan { margin-top: 0; }
+.pcn { display: grid; grid-template-columns: 1fr 440px; gap: 22px; align-items: start; }
+.pcn-rayons { columns: 340px; column-gap: 18px; }
+.pcn-rayon { break-inside: avoid; background: var(--carte); border: 1px solid var(--ligne); border-radius: 14px; margin-bottom: 18px; box-shadow: var(--ombre); overflow: hidden; }
+.pcn-rayon h3 { margin: 0; display: flex; align-items: center; gap: 8px; padding: 9px 12px; font-size: 13px; background: var(--gris-fond); border-bottom: 1px solid var(--ligne); }
+.pcn-rayon h3 [data-reorg] { cursor: pointer; }
+.pcn-rayon h3 small { margin-left: auto; font-weight: 400; color: var(--doux); font-variant-numeric: tabular-nums; }
+.pcn-rayon h3 button, .pcn-remettre { font: inherit; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--ligne); background: var(--carte); color: var(--texte); cursor: pointer; }
+.pcn-art { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 12px; border-bottom: 1px solid var(--ligne); }
+.pcn-art:last-child { border-bottom: 0; }
+.pcn-art:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.pcn-art.indisponible { opacity: .55; }
+.pcn-case { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.pcn-tx { flex: 1; min-width: 0; cursor: pointer; }
+.pcn-tx .ls-sous { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcn-pm { flex: none; opacity: .35; }
+.pcn-art:hover .pcn-pm, .pcn-pm:focus-within { opacity: 1; }
+.pcn-panneau { position: sticky; top: calc(var(--haut-entete, 0px) + 12px); display: flex; flex-direction: column; gap: 14px;
+  max-height: calc(100vh - var(--haut-entete, 0px) - 100px); overflow-y: auto; }
+body.pc-large .pcn-panneau .plan { max-width: none; margin: 0; }
+.pcn-carte { background: var(--carte); border: 1px solid var(--ligne); border-radius: 14px; padding: 10px 12px; font-size: 13px; }
+.pcn-carte h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--doux); }
+.pcn-carte .plan-l + .plan-l { border-top: 1px solid var(--ligne); }
+.pcn-rab { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 nav.onglets { position: fixed; bottom: 0; left: 0; right: 0; z-index: 6; display: flex;
   background: var(--carte); border-top: 1px solid var(--ligne); padding-bottom: env(safe-area-inset-bottom); }
 nav.onglets button { flex: 1; border: 0; background: none; color: var(--doux); padding: 8px 0 10px;

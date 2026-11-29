@@ -119,6 +119,7 @@ export function rendre() {
   majEntete();
   $$('#onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.onglet === onglet));
   document.body.classList.toggle('onglet-liste', onglet === 'liste');
+  document.body.classList.remove('pc-large');   // v169 : remis par vueListe en Prépa. sur le PC seulement
   if (onglet !== 'liste') { masquerSuggestions(); $('#champAjout').classList.remove('ouvert'); montrerPuces(); }
   const v = $('#vue');
   if (onglet === 'liste') vueListe(v);
@@ -1328,6 +1329,12 @@ function vueListe(v) {
   if (mode !== 'prep') titre.innerHTML = `<span class="mm-titre">Mode Magasin</span><span class="mm-ban">chez ${esc(nomBanniere(mode))}</span>`;
   if (mode !== 'prep') { montrerPuces(); vueEpicerie(v, mode, toutes); return; }
 
+  // v169 (maquette liste-pc-v2) : sur le PC, Prépa. prend toute la fenêtre ; présentation Nouvelle ou Actuelle
+  const pc = estPC();
+  document.body.classList.toggle('pc-large', pc);
+  const pres = pc ? presentationPC() : null;
+  if (pres === 'nouvelle' && rangees.length) { vueNouvellePC(v, rangees, toutes, cols); return; }
+
   if (!rangees.length) {
     v.innerHTML = htmlBilanVisite() + '<div class="vide">Ta liste est vide. Ajoute un produit en haut à droite ou scanne un code-barres.</div>';
     brancherBilan(v);
@@ -1338,13 +1345,16 @@ function vueListe(v) {
   const bascule = (id, lib, on) => `<label class="bascule"><span class="interrupteur"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span></span></span><span class="lib">${lib}</span></label>`;
   // Largeur fixe : sans largeur de tableau, le navigateur élargit la colonne produit au nom le plus long
   // v141 : colonnes de bannière 72 → 86 px (« 9,99 $ · 850 g » en entier)
-  const LC = 86;
-  const largeur = (photo ? 52 : 184) + 72 + cols.length * LC + 40;
+  // v169 : sur le PC (présentation Actuelle), colonne produit plus large et colonnes de bannière étirées sur la fenêtre
+  const LP = photo ? 52 : pc ? 300 : 184;
+  const dispo = pc ? document.documentElement.clientWidth / (Number(v.style.zoom) || 1) - 48 - LP - 72 - 40 : 0;
+  const LC = pc && cols.length ? Math.max(86, Math.min(190, Math.floor(dispo / cols.length))) : 86;
+  const largeur = LP + 72 + cols.length * LC + 40;
   // Deux tableaux de mêmes colonnes : la tête (bannières, totaux) flotte en haut pendant le défilement,
   // le corps défile dessous ; leurs défilements horizontaux restent synchronisés.
   const ouvrirTable = () => `<table class="prep-t"${seule ? '' : ` style="width:${largeur}px"`}>${seule ? ''
-    : `<colgroup><col style="width:${photo ? 52 : 184}px"><col style="width:72px">${cols.map(() => `<col style="width:${LC}px">`).join('')}<col style="width:40px"></colgroup>`}`;
-  let h = htmlBilanVisite() + htmlPlan(cols, rangees) + `<div class="prep ${photo ? 'photo' : ''} ${seule ? 'seule' : ''}"><div class="prep-tete">${ouvrirTable()}`;
+    : `<colgroup><col style="width:${LP}px"><col style="width:72px">${cols.map(() => `<col style="width:${LC}px">`).join('')}<col style="width:40px"></colgroup>`}`;
+  let h = (pc ? htmlPresPC(pres) : '') + htmlBilanVisite() + htmlPlan(cols, rangees) + `<div class="prep ${photo ? 'photo' : ''} ${seule ? 'seule' : ''}"><div class="prep-tete">${ouvrirTable()}`;
   // Les deux interrupteurs restent toujours à leur place (Photo s'applique quand Liste est désactivée)
   // À droite des interrupteurs : nombre d'articles sur la liste (Prépa. = ceux qui restent à acheter)
   const nb = `<div class="p-nb" title="${rangees.length} article(s) sur la liste"><b>${rangees.length}</b><span>article${rangees.length > 1 ? 's' : ''}</span></div>`;
@@ -1421,6 +1431,7 @@ function vueListe(v) {
     toast('Tout au meilleur prix');
   });
   $('#btnAjBan', v)?.addEventListener('click', () => allerOnglet('magasins'));
+  brancherPresPC(v);
   brancherPlan(v);
   brancherBilan(v);
   $$('[data-reorg]', v).forEach((b) => b.onclick = () => ouvrirReorg('defaut'));
@@ -1450,6 +1461,96 @@ function vueListe(v) {
       }, 30);
     });
   });
+}
+
+// ---------------------------------------------------------------------
+// v169 — Liste en pleine fenêtre sur le PC (maquette journal/maquettes/liste-pc-v2.html), Prépa. seulement.
+// « Nouvelle » : rayons en colonnes + panneau (plan, rabais, panier) ; « Actuelle » : le tableau de Prépa. étiré.
+// Écran large avec souris seulement : le téléphone ne change pas.
+// ---------------------------------------------------------------------
+const PREF_PRES_PC = 'liste.pc.presentation';   // « nouvelle » ou « actuelle » (ce PC)
+const estPC = () => matchMedia('(min-width: 1600px) and (hover: hover) and (pointer: fine)').matches;
+function presentationPC() {
+  try { return localStorage.getItem(PREF_PRES_PC) === 'actuelle' ? 'actuelle' : 'nouvelle'; } catch { return 'nouvelle'; }
+}
+const htmlPresPC = (p) => `<div class="pc-pres"><span class="doux">Présentation</span><div class="seg-gr">${
+  [['nouvelle', 'Nouvelle'], ['actuelle', 'Actuelle']].map(([k, t]) => `<button type="button" data-pres="${k}" class="${p === k ? 'on' : ''}">${t}</button>`).join('')}</div></div>`;
+function brancherPresPC(v) {
+  $$('[data-pres]', v).forEach((b) => b.onclick = () => {
+    try { localStorage.setItem(PREF_PRES_PC, b.dataset.pres); } catch { /* navigation privée */ }
+    rendre();
+  });
+}
+// Passage d'un écran à l'autre (fenêtre redimensionnée, PC ↔ autre écran) : la liste se redessine
+let minuteurPC = null;
+addEventListener('resize', () => {
+  if (!estPC() && !document.body.classList.contains('pc-large')) return;   // téléphone : rien (le clavier change la hauteur)
+  clearTimeout(minuteurPC);
+  minuteurPC = setTimeout(() => { if (onglet === 'liste') rendre(); }, 250);
+});
+
+const cocherLigne = (id, oui) => S.maj((x) => {
+  const l = x.liste.find((i) => i.id === id);
+  if (l) { l.coche = oui; l.cocheLe = oui ? new Date().toISOString() : null; }
+});
+
+function htmlArtPC(r) {
+  const { l, a, offre: o } = r;
+  const sous = [formatLisible(o?.format || a.format), a.marque].filter(Boolean);
+  const etiquette = o ? (texteOffre(o.offre) || (o.prixArticle != null ? argent(o.prixArticle) : '')) : '';
+  return `<div class="pcn-art ${l.indisponible ? 'indisponible' : ''}" data-l="${l.id}">
+    <input type="checkbox" class="pcn-case" aria-label="Dans le panier" title="Dans le panier">
+    <div class="p-photo" data-fiche="${a.id}">${photoListe(a) ? `<img src="${esc(photoListe(a))}" alt="">` : PHOTO_VIDE}${a.rappel ? SVG_RAPPEL : ''}${panierQuiTourne(a)}<span class="p-qte">${l.quantite}</span></div>
+    <div class="pcn-tx" data-fiche="${a.id}">
+      <div class="ls-nom">${esc(a.nom)}${a.local ? ' <span title="Produit local (Québec)">🍁</span>' : ''}</div>
+      ${sous.length ? `<div class="ls-sous">${esc(sous.join(' · '))}</div>` : ''}
+      <div class="ls-prix">${o ? `${logo(o.banniere)}<b class="ls-pp ${estRabais(o) ? 'promo' : ''}">${esc(etiquette) || '?'}</b>${
+        o.economie && o.prixRegulier ? `<s>${argent(o.prixRegulier)}</s>` : ''}${o.pu != null ? `<span class="ls-pu">${puCourt(o.pu, o.uniteRef)}</span>` : ''}`
+        : `<span class="ls-pu">${l.indisponible ? '🚫 Pas disponible' : 'Prix inconnu'}</span>`}</div>
+    </div>
+    <div class="ls-pm pcn-pm"><button data-q="-1" aria-label="Un de moins">−</button><button data-q="1" aria-label="Un de plus">+</button></div>
+  </div>`;
+}
+
+function vueNouvellePC(v, rangees, toutes, cols) {
+  const e = S.get();
+  const divers = rayonParDefaut();
+  const rayonDe = (a) => (e.rayons.some((r) => r.id === a.rayonId) ? a.rayonId : divers);
+  const coutDe = (r) => (r.offre && !r.l.indisponible ? coutPour(r.l, r.a, cleOffre(r.offre)) || 0 : 0);
+  let rayons = '';
+  for (const g of groupesRayons('defaut')) {
+    const dans = rangees.filter((r) => g.ids.includes(rayonDe(r.a)));
+    if (!dans.length) continue;
+    const st = dans.reduce((s, r) => s + coutDe(r), 0);
+    const classer = g.ids.includes(divers) && dans.some((r) => rayonDe(r.a) === divers) ? '<button data-classer>🗂 Classer</button>' : '';
+    rayons += `<section class="pcn-rayon"><h3><span data-reorg title="Changer l'ordre des rayons">${esc(g.nom)}</span>${classer}<small>${dans.length}${st ? ` · ${argent(st)}` : ''}</small></h3>${dans.map(htmlArtPC).join('')}</section>`;
+  }
+  // Rabais : articles dont le prix retenu est en rabais, la plus grosse économie d'abord
+  const rabais = rangees.filter((r) => r.offre?.economie > 0.004 && !r.l.indisponible)
+    .sort((x, y) => y.offre.economie * y.l.quantite - x.offre.economie * x.l.quantite);
+  const carteRabais = `<div class="pcn-carte"><h4>Rabais sur ta liste</h4>${rabais.length ? rabais.map(({ l, a, offre: o }) =>
+    `<div class="plan-l"><span>${esc(a.nom)}<br><span class="doux">${logo(o.banniere)}${o.fin ? ` ${esc(libelleFin(o.fin))}` : ''}</span></span><span class="pcn-rab"><b class="ls-pp promo">${esc(texteOffre(o.offre) || argent(o.prixArticle ?? 0))}</b><br><span class="plan-vert">−${argent(o.economie * l.quantite)}</span></span></div>`).join('')
+    : '<div class="doux">Aucun rabais sur ta liste en ce moment.</div>'}</div>`;
+  const panier = toutes.filter((r) => cocheCetteVisite(r.l));
+  const cartePanier = `<div class="pcn-carte"><h4>Dans le panier</h4>${panier.length ? panier.map(({ l, a }) =>
+    `<div class="plan-l"><span>${esc(a.nom)}</span><button type="button" class="pcn-remettre" data-remettre="${l.id}">remettre</button></div>`).join('')
+    : '<div class="doux">Coche un article pour le mettre ici.</div>'}</div>`;
+  v.innerHTML = htmlPresPC('nouvelle') + `<div class="pcn"><div class="pcn-rayons">${rayons}</div><aside class="pcn-panneau">${
+    htmlBilanVisite()}${htmlPlan(cols, rangees)}${carteRabais}${cartePanier}</aside></div>`;
+  majHautEntete();
+  brancherPresPC(v);
+  brancherPlan(v);
+  brancherBilan(v);
+  $$('[data-reorg]', v).forEach((b) => b.onclick = () => ouvrirReorg('defaut'));
+  $$('[data-classer]', v).forEach((b) => b.onclick = () => classerSansRayon());
+  $$('.pcn-art', v).forEach((el) => {
+    const id = el.dataset.l;
+    el.querySelectorAll('[data-fiche]').forEach((f) => f.onclick = () => ficheArticle(f.dataset.fiche, id));
+    brancherAppuiLong(el.querySelector('.p-photo'), () => optionsArticleListe(id));
+    el.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => changerQuantite(id, Number(b.dataset.q)));
+    el.querySelector('.pcn-case').onchange = (ev) => cocherLigne(id, ev.target.checked);
+  });
+  $$('[data-remettre]', v).forEach((b) => b.onclick = () => cocherLigne(b.dataset.remettre, false));
 }
 
 // --- En-tête de la liste : branché une seule fois (il n'est pas redessiné) ---
