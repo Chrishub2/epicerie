@@ -15,7 +15,7 @@ import * as P from './produits.js';
 import { aPhotoPro, photoDe } from './visuels.js';
 import { texteRecherche, sansAccents as sansAccentsNom } from './noms.js';
 import { monterCirculaires } from './circulaires.js';
-import { natureLigne, etatLigne, candidatsLignes, choixEvident, ressemblanceMutuelle, lignesIdentiques } from './lignes-recu.js';
+import { natureLigne, etatLigne, candidatsLignes, choixEvident, ressemblanceMutuelle, lignesIdentiques, listeDuRecu, articleListeDeLigne } from './lignes-recu.js';
 import { gtinVariantes, formatLisible } from './normalise.js';
 
 const JSBARCODE = 'https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js';
@@ -902,8 +902,12 @@ async function enregistrerRecu(blobs, lu, lienListe = null) {
   for (const b of blobs) photoIds.push(await S.enregistrerPhoto(b));
   const id = S.uid('rc');
   const date = new Date().toISOString();
+  // v172 : la liste du jour est gardée avec le reçu (ses lignes quittent la liste ensuite) : pour « ligne du reçu → ta liste »
+  const e0 = S.get();
+  const listeJour = (lienListe?.mode === 'panier' ? e0.liste.filter((l) => lienListe.ids.includes(l.id)) : e0.liste).slice(0, 200)
+    .map((l) => ({ id: l.id, articleId: l.articleId, nom: e0.articles.find((a) => a.id === l.articleId)?.nom || '', note: l.note || '' }));
   S.maj((x) => {
-    (x.recus ||= []).unshift({ ...(lu || {}), ...(lienListe ? { lienListe } : {}), id, photoId: photoIds[0], photoIds, cree: date, statut: lu ? 'lu' : 'à lire', par: x.utilisateur });
+    (x.recus ||= []).unshift({ ...(lu || {}), ...(lienListe ? { lienListe } : {}), ...(listeJour.length ? { listeJour } : {}), id, photoId: photoIds[0], photoIds, cree: date, statut: lu ? 'lu' : 'à lire', par: x.utilisateur });
     photoIds.forEach((p, i) => x.photos.push({ id: p, type: 'recu', articleId: null, date, prise_par: x.utilisateur, note: `Reçu ${i + 1}/${photoIds.length}` }));
   });
   return id;
@@ -987,45 +991,78 @@ async function basculerLigne(recuId, i, li) {
   if (suivant?.classList.contains('rc-det')) { suivant.remove(); return; }
   li.parentElement.querySelectorAll('.rc-det').forEach((x) => x.remove());
   const R = await import('./recu.js');
-  const r = S.get().recus.find((x) => x.id === recuId);
+  let r = S.get().recus.find((x) => x.id === recuId);
   const l = r?.lignes?.[i];
   if (!l) return;
-  const et = etatLigne(l);
   const det = document.createElement('li');
   det.className = 'rc-det';
-  // v143 (maquette recu-association-v1) : fiches proposées avec leur certitude (30 à 89 %), un toucher pour choisir
-  const props = !l.articleId && etatLigne(l) !== 'hors' ? (l.candidats?.length ? l.candidats : R.candidatsPourLigne(r, i)).map((c) => ({ ...c, a: S.get().articles.find((x) => x.id === c.id) })).filter((c) => c.a) : [];
-  const coul = (p) => (p >= 70 ? 'var(--vert)' : p >= 50 ? '#e8a400' : '#b9c0bb');
-  const htmlProps = props.length ? `<div class="rc-props"><div class="rc-props-t">C'est peut-être :</div>${props.map((c) => `<div class="rc-prop">
-      <div class="rc-prop-n">${esc(c.a.nom)}<small>${esc([c.a.marque, c.a.format].filter(Boolean).join(' · '))}</small></div>
-      <div class="rc-prop-p" style="color:${coul(c.pct)}">${c.pct} %</div>
-      <div class="rc-prop-b"><i style="width:${c.pct}%;background:${coul(c.pct)}"></i></div>
-      <div class="rc-prop-r">${(c.raisons || []).map((x) => `<span class="${x.ok === true ? 'ok' : x.ok === false ? 'non' : ''}">${esc(x.t)}</span>`).join('')}</div>
-      <button class="btn sec" data-cestlui="${esc(c.id)}">C'est lui</button></div>`).join('')}</div>`
-    : (!l.articleId && etatLigne(l) !== 'hors' ? '<div class="doux" style="font-size:12px;margin-top:6px">Dans le doute : aucune fiche n\'atteint 30 % de certitude.</div>' : '');
-  det.innerHTML = `${R.htmlLigne(r, i)}${htmlProps}
-    <div class="rang envelopper" style="margin-top:8px">
-      ${et === 'verifier' ? '<button class="btn" data-bon>✓ C\'est le bon produit</button>' : ''}
-      <button class="btn sec" data-changer>🔗 ${l.articleId ? 'Changer' : 'Associer'}</button></div>
-    <div data-panneau hidden></div>`;
+  det.innerHTML = `${R.htmlLigne(r, i)}<div class="doux" style="margin-top:8px">⏳ Ta liste de ce jour-là…</div>`;
   li.after(det);
-  const recalculer = async (choix) => {
+  // v172 (maquette recu-liste-fiche-v1) : 1) quel article de ta liste ? 2) quelle fiche, si nécessaire.
+  // La liste du jour : gardée avec le reçu ; sinon relue dans la base (lignes déjà retirées), puis gardée avec le reçu.
+  if (!r.listeJour?.length && r.lienListe?.mode === 'panier') {
+    const manquent = (r.lienListe.ids || []).filter((id) => !S.get().liste.some((y) => y.id === id));
+    const arch = manquent.length ? await Sync.lignesListeArchivees(manquent).catch(() => []) : [];
+    const items = listeDuRecu(S.get(), r, arch);
+    if (items.length) {
+      S.maj((x) => { const rc = x.recus.find((y) => y.id === recuId); if (rc) rc.listeJour = items.map(({ id, articleId, nom, note }) => ({ id, articleId, nom, note })); });
+      r = S.get().recus.find((x) => x.id === recuId);
+    }
+  }
+  const items = listeDuRecu(S.get(), r);
+  const actuel = articleListeDeLigne(items, r.lignes, i);
+  const et = etatLigne(l);
+  let etape = items.length ? 1 : 2, choixListe = actuel?.id || null;
+  const recalculer = async (aid) => {
     det.innerHTML = '<div class="alerte">⏳ J\'enregistre et je recompare les prix…</div>';
-    const bilan = await R.associerManuellement(recuId, choix, () => {});
+    const memes = lignesIdentiques(r.lignes, i);
+    const bilan = await R.associerManuellement(recuId, Object.fromEntries(memes.map((j) => [j, aid])), () => {},
+      Object.fromEntries(memes.map((j) => [j, j === i ? choixListe : (r.lignes[j].ligneListe || null)])));
     toast(`Association enregistrée ✓ ${R.texteBilan(bilan)}`);
     ouvrirDetailRecu(recuId);
   };
-  det.querySelector('[data-bon]')?.addEventListener('click', () => recalculer({ [i]: l.articleId }));
-  det.querySelectorAll('[data-cestlui]').forEach((b) => b.addEventListener('click', (ev) => { ev.stopPropagation(); recalculer({ [i]: b.dataset.cestlui }); }));
-  brancherSelecteurProduit(det.querySelector('[data-changer]'), det.querySelector('[data-panneau]'), async (nom) => {
-    let aid = '';
-    if (nom) {
-      const app = await import('./app.js');
-      const ex = S.get().articles.find((a) => a.nom.toLowerCase() === nom.toLowerCase());
-      aid = ex ? ex.id : app.assurerArticle(nom, { format: l.format || '', uniteRef: analyserFormat(l.format)?.base || 'unite', marque: l.marque || '' }).id;
+  const coul = (p) => (p >= 70 ? 'var(--vert)' : p >= 50 ? '#e8a400' : '#b9c0bb');
+  const libLigne = (j) => esc(r.lignes[j]?.nomClair || r.lignes[j]?.libelle || `ligne ${j + 1}`);
+  const rendre = () => {
+    let h = R.htmlLigne(r, i);
+    if (et === 'verifier' && etape === 1) h += '<div class="rang envelopper" style="margin-top:8px"><button class="btn" data-bon>✓ C\'est le bon produit</button></div>';
+    if (etape === 1) {
+      h += `<div class="ra-etape"><div class="ra-t"><span class="ra-num">1</span> Quel article de ta liste ?</div>
+        ${items.map((x) => {
+          const pris = x.prisPar != null && x.prisPar !== i;
+          return `<button type="button" class="ra-c${pris ? ' deja' : ''}${x.id === choixListe ? ' choisi' : ''}" data-liste="${esc(x.id)}"><span>${esc(x.nom)}<small>${pris ? `déjà relié à ${libLigne(x.prisPar)}` : esc(x.note || '')}</small></span></button>`;
+        }).join('')}
+        <button type="button" class="ra-c sec" data-liste=""><span>➕ Pas sur ma liste<small>acheté en plus : je choisis seulement la fiche</small></span></button></div>`;
+    } else {
+      const x = items.find((y) => y.id === choixListe);
+      const ficheX = x && S.get().articles.find((a) => a.id === x.articleId);
+      const props = (l.candidats?.length ? l.candidats : R.candidatsPourLigne(r, i)).map((c) => ({ ...c, a: S.get().articles.find((y) => y.id === c.id) }))
+        .filter((c) => c.a && c.id !== ficheX?.id);
+      h += `<div class="ra-etape">
+        ${items.length ? `<div class="ra-t"><span class="ra-num fait">✓</span> Liste : ${x ? esc(x.nom) : 'pas sur ma liste'} <button type="button" class="ra-lien" data-retour>changer</button></div>` : ''}
+        <div class="ra-t"><span class="ra-num">${items.length ? 2 : '?'}</span> Quelle fiche ?</div>
+        ${ficheX ? `<button type="button" class="ra-c prop" data-fiche="${esc(ficheX.id)}"><span>✓ C'est la bonne : ${esc(ficheX.nom)}${ficheX.marque ? ` · ${esc(ficheX.marque)}` : ''}<small>la fiche de l'article de ta liste</small></span></button>` : ''}
+        ${props.map((c) => `<button type="button" class="ra-c" data-fiche="${esc(c.id)}"><span>${esc(c.a.nom)}<small>${esc([c.a.marque, c.a.format].filter(Boolean).join(' · ') || 'proposée par ressemblance')}</small></span><b style="color:${coul(c.pct)}">${c.pct} %</b></button>`).join('')}
+        <button type="button" class="ra-c sec" data-changer><span>🔎 Chercher une autre fiche ou en créer une</span></button>
+        <div data-panneau hidden></div></div>`;
     }
-    recalculer(Object.fromEntries(lignesIdentiques(r.lignes, i).map((j) => [j, aid])));
-  });
+    det.innerHTML = h;
+    det.querySelector('[data-bon]')?.addEventListener('click', () => { choixListe = actuel?.id || null; recalculer(l.articleId); });
+    det.querySelectorAll('[data-liste]').forEach((b) => b.addEventListener('click', (ev) => { ev.stopPropagation(); choixListe = b.dataset.liste || null; etape = 2; rendre(); }));
+    det.querySelector('[data-retour]')?.addEventListener('click', (ev) => { ev.stopPropagation(); etape = 1; rendre(); });
+    det.querySelectorAll('[data-fiche]').forEach((b) => b.addEventListener('click', (ev) => { ev.stopPropagation(); recalculer(b.dataset.fiche); }));
+    const ch = det.querySelector('[data-changer]');
+    if (ch) brancherSelecteurProduit(ch, det.querySelector('[data-panneau]'), async (nom) => {
+      let aid = '';
+      if (nom) {
+        const app = await import('./app.js');
+        const ex = S.get().articles.find((a) => a.nom.toLowerCase() === nom.toLowerCase());
+        aid = ex ? ex.id : app.assurerArticle(nom, { format: l.format || '', uniteRef: analyserFormat(l.format)?.base || 'unite', marque: l.marque || '' }).id;
+      }
+      recalculer(aid);
+    });
+  };
+  rendre();
 }
 
 /**

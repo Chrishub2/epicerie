@@ -385,3 +385,38 @@ export function offreLigne(l, mode) {
   if (taux) return `${taux[1].replace('.', ',')} $/${taux[2].toLowerCase()}`;
   return `${virgule(prixParArticle(l, mode))} $`;
 }
+
+// ---------------------------------------------------------------------
+// v172 — Ligne du reçu → article de TA LISTE, puis fiche (demande de Chris, 25 nov. 2026)
+// ---------------------------------------------------------------------
+/**
+ * Les articles de ta liste pour ce reçu : r.listeJour (gardée à l'enregistrement, v172) ; sinon les lignes encore
+ * sur la liste (panier du reçu, ou reliées à ce reçu) et celles relues dans la base (`archivees`, déjà retirées).
+ * Chaque article : { id, articleId, nom, note, prisPar } — prisPar = indice de la ligne du reçu déjà reliée à lui.
+ */
+export function listeDuRecu(etat, r, archivees = []) {
+  const nomDe = (aid) => (etat.articles || []).find((a) => a.id === aid)?.nom || '';
+  let items = r?.listeJour?.length ? r.listeJour.map((x) => ({ ...x })) : [];
+  if (!items.length) {
+    const ids = new Set(r?.lienListe?.mode === 'panier' ? r.lienListe.ids || [] : []);
+    const vus = new Set();
+    const ajouter = (l) => { if (!l?.id || vus.has(l.id)) return; vus.add(l.id); items.push({ id: l.id, articleId: l.articleId, nom: nomDe(l.articleId), note: l.note || '' }); };
+    (etat.liste || []).filter((l) => ids.has(l.id) || l.recu?.recuId === r?.id).forEach(ajouter);
+    (archivees || []).filter((l) => ids.has(l.id) || l.recu?.recuId === r?.id).forEach(ajouter);
+    if (!ids.size && r?.lienListe?.mode !== 'aucun') (etat.liste || []).forEach(ajouter);   // reçu lié à toute la liste
+  }
+  const L = r?.lignes || [];
+  return items.filter((x) => x.articleId).map((x) => {
+    let prisPar = L.findIndex((l) => l.ligneListe === x.id);
+    if (prisPar < 0) prisPar = L.findIndex((l) => !l.ligneListe && l.articleId && l.articleId === x.articleId);
+    return { ...x, nom: x.nom || nomDe(x.articleId), prisPar: prisPar >= 0 ? prisPar : null };
+  });
+}
+
+/** Article de la liste relié à la ligne `i` : par le choix fait (ligneListe), sinon par la même fiche. */
+export function articleListeDeLigne(items, lignes, i) {
+  const l = lignes?.[i];
+  if (!l) return null;
+  if (l.ligneListe) return items.find((x) => x.id === l.ligneListe) || null;
+  return items.find((x) => x.prisPar === i) || null;
+}

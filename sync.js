@@ -572,4 +572,11 @@ export async function pagesDesOffres(idsOffres) {
   } catch (err) { console.warn('Pages de circulaire indisponibles', err); return null; }
 }
 
+/** v172 : lignes de liste déjà retirées (après un reçu), relues dans la base pour l'association « ligne du reçu → ta liste ». */
+export async function lignesListeArchivees(ids) {
+  if (!estPret() || !navigator.onLine || !ids?.length) return [];
+  const { data, error } = await sb.from('objets').select('id,data').eq('foyer_id', foyer.id).eq('type', 'liste').in('id', ids.slice(0, 200));
+  return error ? [] : (data || []).map((r) => r.data).filter(Boolean);
+}
+
 export function synchroniserMaintenant() { return tirer().then(pousser); }

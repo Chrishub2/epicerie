@@ -536,6 +536,19 @@ button.btn.rv-second { width: 100%; }
 .rc-notes > span { display: block; }
 .rc-notes .rc-ok { color: var(--vert); font-weight: 700; }
 .rc-notes .rc-non { color: var(--rouge); font-weight: 700; }
+/* v172 : association d'une ligne du reçu — 1) article de ta liste (gros boutons, sans clavier), 2) fiche */
+.ra-etape { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--ligne); display: grid; gap: 6px; }
+.ra-t { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; margin-top: 2px; }
+.ra-num { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; display: inline-grid; place-items: center; flex: none; }
+.ra-num.fait { background: var(--vert); }
+.ra-c { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--ligne);
+  background: var(--gris-fond); color: var(--texte); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.ra-c > span { flex: 1; min-width: 0; }
+.ra-c small { display: block; color: var(--doux); font-size: 12px; font-weight: 400; }
+.ra-c.deja { opacity: .5; }
+.ra-c.choisi, .ra-c.prop { border-color: var(--accent); background: var(--accent-doux); }
+.ra-c.sec { background: transparent; border-style: dashed; color: var(--doux); }
+.ra-lien { font: inherit; font-size: 12.5px; font-weight: 400; color: var(--accent); background: none; border: 0; padding: 0 4px; cursor: pointer; text-decoration: underline; }
 .rc-vert { color: var(--vert); }
 .rc-l.a-voir .rc-sous { color: var(--ambre); }
 .rc-det { list-style: none; padding: 8px 4px 12px 32px; font-size: 13px; border-bottom: 1px solid var(--ligne); }

@@ -27,6 +27,10 @@ function ligneCouvre(etat, ligne, articleId) {
  */
 export function notesLigne(etat, r, l) {
   const fiche = l?.articleId ? etat.articles.find((a) => a.id === l.articleId) || null : null;
+  // v172 : article de ta liste choisi pour cette ligne
+  const i = (r.lignes || []).indexOf(l);
+  const art = i >= 0 ? articleListeDeLigne(listeDuRecu(etat, r), r.lignes, i) : null;
+  if (art) return { fiche, liste: 'lie', nomListe: art.nom };
   if (!fiche) return { fiche: null, liste: 'non' };
   const coche = (etat.liste || []).some((y) => y.recu?.recuId === r.id && !y.recu.absent && ligneCouvre(etat, y, fiche.id));
   if (coche) return { fiche, liste: 'coche' };
@@ -39,16 +43,17 @@ export function notesLigne(etat, r, l) {
 
 /** HTML des deux notes (📦 Fiche, 🛒 Liste) sous une ligne du reçu. */
 export function htmlNotesLigne(etat, r, l) {
-  const { fiche, liste } = notesLigne(etat, r, l);
+  const { fiche, liste, nomListe } = notesLigne(etat, r, l);
   const f = fiche ? `<span class="rc-ok">✓</span> ${esc(fiche.nom)}${fiche.marque ? ` · ${esc(fiche.marque)}` : ''}` : '<span class="rc-non">✗</span> aucune fiche';
-  const li = liste === 'coche' ? '<span class="rc-ok">✓</span> coché sur ta liste'
+  const li = liste === 'lie' ? `<span class="rc-ok">✓</span> ${esc(nomListe)}`
+    : liste === 'coche' ? '<span class="rc-ok">✓</span> coché sur ta liste'
     : liste === 'achete' ? '<span class="rc-ok">✓</span> acheté (retiré de ta liste)'
     : fiche ? '— pas sur ta liste' : '<span class="rc-non">✗</span> rien de coché';
-  return `<span class="rc-notes"><span>📦 Fiche : ${f}</span><span>🛒 Liste : ${li}</span></span>`;
+  return `<span class="rc-notes"><span>🛒 Liste : ${li}</span><span>📦 Fiche : ${f}</span></span>`;
 }
 
 import { modeRabais, prixParArticle, offreLigne, estPese, pesee, nbArticles, cibleLignes, natureLigne, consignes, reporterAssociations, etatLigne,
-  texteFiche, indexBase, achatsDuProduit, resumeAchats, soustrait, scoresAssociation, decisionAssociation } from './lignes-recu.js';
+  texteFiche, indexBase, achatsDuProduit, resumeAchats, soustrait, scoresAssociation, decisionAssociation, listeDuRecu, articleListeDeLigne } from './lignes-recu.js';
 
 const TOLERANCE = 0.02; // $ : en deçà, c'est le bon prix
 
@@ -340,7 +345,7 @@ export function candidatsPourLigne(r, i) {
 }
 
 /** Associe à la main les lignes d'un reçu : choix = { indexLigne: articleId | '' (aucun) }. Puis recompare et complète. */
-export async function associerManuellement(recuId, choix, etat) {
+export async function associerManuellement(recuId, choix, etat, listes = null) {
   S.maj((x) => {
     const rc = x.recus.find((y) => y.id === recuId);
     Object.entries(choix).forEach(([i, id]) => {
@@ -353,6 +358,8 @@ export async function associerManuellement(recuId, choix, etat) {
         x.liste.filter((y) => y.articleId === ancien && y.recu?.recuId === recuId).forEach((y) => { delete y.recu; });
       }
       ln.articleId = id || null; ln.manuel = true;
+      // v172 : article de ta liste choisi pour cette ligne (null = « pas sur ma liste »)
+      if (listes && i in listes) { if (listes[i]) ln.ligneListe = listes[i]; else delete ln.ligneListe; }
     });
   });
   return appliquerRecu(recuId, etat, { force: true });
@@ -580,7 +587,7 @@ export async function appliquerRecu(recuId, etat = () => {}, opts = {}) {
       // Cocher l'article acheté : seulement sans lien choisi (panier : déjà coché ; autre achat : liste intacte)
       const li = !lien && x.liste.find((y) => y.articleId === ar.id && !y.coche);
       if (li) { li.coche = true; li.cocheLe = new Date().toISOString(); coche = true; }
-      x.liste.filter((y) => lignesListe.has(y.id) && ligneCouvre(x, y, ar.id)).forEach((y) => { y.recu = verdict; });
+      x.liste.filter((y) => (lignesListe.has(y.id) && ligneCouvre(x, y, ar.id)) || y.id === l.ligneListe).forEach((y) => { y.recu = verdict; });
       ar.dernierAchat = verdict;
       const ln = x.recus.find((y) => y.id === recuId)?.lignes?.[i];
       if (ln) {
@@ -596,7 +603,7 @@ export async function appliquerRecu(recuId, etat = () => {}, opts = {}) {
   }
   // Articles de la liste absents de cette facture (sans effacer un achat confirmé par une autre facture)
   S.maj((x) => {
-    x.liste.filter((y) => lignesListe.has(y.id) && ![...relies].some((id) => ligneCouvre(x, y, id)) && (!y.recu || y.recu.absent))
+    x.liste.filter((y) => lignesListe.has(y.id) && ![...relies].some((id) => ligneCouvre(x, y, id)) && !(r.lignes || []).some((l) => l.ligneListe === y.id) && (!y.recu || y.recu.absent))
       .forEach((y) => { y.recu = { recuId, date, banniere: r.banniere, absent: true }; if (lien?.mode === 'panier') bilan.absents++; });
   });
   // Anciens prix de ce reçu qui ne correspondent plus (rabais ou pesée recalculés, ligne changée)
