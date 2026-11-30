@@ -80,7 +80,7 @@ export async function lireRecu(blobs, etat, liste = [], attendus = []) {
       prixUnitaire: l.prix_unitaire, prix: l.prix_total, rabais: l.rabais, rabaisSoustrait: l.rabais_soustrait ?? null, rabaisDejaDeduit: l.rabais_deja_deduit ?? null, taxable: t(l.taxable), articleListe: t(l.article_liste), explicationPrix: t(l.explication_prix) })) };
   let texte = '';
   for (const b of blobs) texte += (await lireTexte(b, etat)) + '\n';
-  return { ...analyserRecu(texte), texte, source: 'ocr' };
+  return { ...analyserRecu(texte), texte, source: 'ocr', erreurIA: lecteurIA?.erreur?.() || null };
 }
 
 /** Liste écrite à la main → [{ quantite, nom, certain }] ou null si l'IA n'est pas disponible. */

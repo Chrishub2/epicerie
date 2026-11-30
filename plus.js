@@ -717,6 +717,8 @@ export async function nouveauRecu(opts = {}) {
             ${v.ecart.suspects.length ? `<ul>${v.ecart.suspects.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
             Reprendre les photos n'aide pas pour une ligne mal lue. Enregistre le reçu ; vérifie seulement ${v.ecart.suspects.length ? 'les lignes ci-dessus' : 'les lignes du reçu'} dans « Mes reçus ».<br><span class="doux">${esc(v.resume)}</span></div>`
         : `<div class="alerte">⚠️ <b>${v.incertain ? 'Je ne peux pas confirmer ce reçu.' : 'Reçu incomplet ou mal lu — reprends les photos.'}</b><ul>${v.problemes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>${v.resume ? `<span class="doux">${esc(v.resume)}</span>` : ''}</div>`;
+    // v173 : l'IA n'a pas lu → on le dit, avec la raison (avant : lecture de secours sans un mot)
+    if (lu.source !== 'ia') $('#rvVerdict', c).insertAdjacentHTML('afterbegin', `<div class="alerte">🤖 <b>L'IA n'a pas pu lire ce reçu</b>${lu.erreurIA ? ` : ${esc(lu.erreurIA)}` : ''}. Ce qui suit vient de la lecture de secours, souvent incomplète : reprends les photos, ou enregistre et touche « 🔄 Relire avec l'IA » plus tard.</div>`);
     // Barre collée au bas de la fenêtre, toujours visible pendant qu'on fait défiler la photo du reçu
     $('#rvActions', c).innerHTML = v.ok || v.photosOk
       ? `<button class="btn rv-principal" id="rvOk">✓ Enregistrer ce reçu</button>

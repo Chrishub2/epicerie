@@ -412,7 +412,7 @@ export async function relireRecu(recuId) {
   for (const id of r?.photoIds || [r?.photoId]) { const b = id && await S.lirePhoto(id); if (b) blobs.push(b); }
   if (!blobs.length) throw new Error('Photos du reçu introuvables sur ce téléphone.');
   const lu = await lireRecu(blobs, undefined, nomsListe(), attendusListe());
-  if (lu.source !== 'ia') throw new Error('La lecture par l\'IA a échoué. Réessaie dans un instant.');
+  if (lu.source !== 'ia') throw new Error(`La lecture par l'IA a échoué${lu.erreurIA ? ` : ${lu.erreurIA}` : ''}. Réessaie dans un instant.`);
   S.maj((x) => {
     const rc = x.recus.find((y) => y.id === recuId);
     if (!rc) return;

@@ -105,7 +105,7 @@ setTimeout(async () => {
   await Sync.initialiser().catch(() => {});   // connexion + partage (si déjà connecté)
   syncFaite = true; relierFamilles();         // nouvelles fiches → famille du référentiel
   Sync.photosPro().then((l) => { if (l) { definirPhotosPro(l); rendre(); } }); // photos studio approuvées
-  brancherIA(Sync.lireAvecIA);                // l'IA lit les photos quand le foyer est connecté
+  brancherIA(Object.assign((...a) => Sync.lireAvecIA(...a), { erreur: Sync.derniereErreurIA }));                // l'IA lit les photos quand le foyer est connecté
   await traiterFile().catch(() => {});        // photos prises hors ligne
   await actualiserTout().catch(() => {});     // vrais prix des produits liés (max 1 fois / 12 h)
 }, 300);

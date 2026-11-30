@@ -429,13 +429,25 @@ function appliquer(lignes) {
 }
 
 function ecouterTempsReel() {
+  let premiere = true;
   canal = sb.channel(`foyer-${foyer.id}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'objets', filter: `foyer_id=eq.${foyer.id}` }, (p) => {
       if (!p.new?.type) return;
       appliquer([p.new]); // v145 : le temps réel n'avance plus le curseur (sinon un objet manqué ne serait jamais relu)
     })
-    .subscribe();
+    // v173 : une reconnexion du temps réel ne rattrape pas ce qui a changé pendant la coupure (reçu corrigé le 29 nov.
+    // jamais reçu par le téléphone) → on relit la base à chaque reconnexion
+    .subscribe((statut) => { if (statut === 'SUBSCRIBED') { if (premiere) premiere = false; else rattraperSynchro(); } });
 }
+
+// v173 : relire la base quand l'app revient à l'écran ou que le temps réel se reconnecte (au plus une fois par 30 s)
+let dernierRattrapage = 0;
+function rattraperSynchro() {
+  if (!estPret() || !navigator.onLine || Date.now() - dernierRattrapage < 30_000) return;
+  dernierRattrapage = Date.now();
+  tirer().then(pousser).catch(() => {});
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') rattraperSynchro(); });
 
 // ---------------------------------------------------------------------
 // Photos
@@ -479,17 +491,41 @@ const enBase64 = (blob) => new Promise((ok, ko) => {
 });
 
 /** Retourne les données lues, ou null (pas connecté, hors ligne, fonction absente, erreur). */
+// v173 : raison du dernier échec de lecture par l'IA (affichée au lieu de passer en silence à la lecture de secours)
+let erreurIA = null;
+export const derniereErreurIA = () => erreurIA;
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+/**
+ * Lecture d'une photo par l'IA. v173 : la fonction répond tout de suite et lit en arrière-plan ; le résultat est écrit
+ * dans la base (objet « lecture ») et relu ici par petites requêtes. Une connexion qui coupe pendant la lecture
+ * (en voiture, écran verrouillé) ne la perd plus : on continue de chercher le résultat jusqu'à 3 min.
+ */
 export async function lireAvecIA(type, blobs, extra = {}) {
-  if (!sb || !session || !navigator.onLine) return null;
+  erreurIA = null;
+  if (!navigator.onLine) { erreurIA = 'pas de réseau'; return null; }
+  if (!sb || !session || !foyer) { erreurIA = 'téléphone pas connecté à ton foyer (Plus → Mon foyer)'; return null; }
+  const tache = S.uid('lec');
   try {
     const images = await Promise.all(blobs.map(async (b) => ({ data: await enBase64(b), media_type: 'image/jpeg' })));
-    const { data, error } = await sb.functions.invoke('lire-photo', { body: { type, images, ...extra } });
-    if (error || !data?.ok) { console.warn('IA indisponible', error || data?.erreur); return null; }
-    return data.data;
-  } catch (err) {
-    console.warn('IA indisponible', err);
-    return null;
+    const { data, error } = await sb.functions.invoke('lire-photo', { body: { type, images, ...extra, tache, foyer: foyer.id } });
+    if (!error && data?.ok && !data.enCours) return data.data;              // fonction d'avant 173 : résultat direct
+    if (!error && data && data.ok === false) { erreurIA = data.erreur || 'lecture refusée'; return null; }
+    if (error) console.warn('IA : réponse perdue, je cherche le résultat dans la base', error);
+  } catch (err) { console.warn('IA : envoi interrompu, je cherche le résultat dans la base', err); }
+  for (const fin = Date.now() + 180_000; Date.now() < fin;) {
+    await pause(4000);
+    try {
+      const { data } = await sb.from('objets').select('data').eq('foyer_id', foyer.id).eq('type', 'lecture').eq('id', tache).maybeSingle();
+      const l = data?.data;
+      if (!l) continue;
+      sb.from('objets').update({ supprime: true }).eq('foyer_id', foyer.id).eq('type', 'lecture').eq('id', tache).then(() => {}, () => {});
+      if (l.ok) return l.data;
+      erreurIA = l.erreur || 'lecture échouée'; return null;
+    } catch { /* réseau coupé un instant : on réessaie */ }
   }
+  erreurIA = "l'IA n'a pas répondu en 3 minutes (réseau coupé ou photos jamais reçues)";
+  return null;
 }
 
 /** Codes-barres possibles d'un produit par marque + nom (Open Food Facts, via la fonction). [] si rien / indisponible. */
