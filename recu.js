@@ -906,7 +906,7 @@ export function htmlDetail(r) {
       ${totAilleurs > 0 ? `<div class="rc-ailleurs-tete">💡 ${argent(totAilleurs)} de moins ailleurs (${esc(bansAilleurs.join(', '))})</div>` : ''}
     </div>
     ${G.verifier.length ? `<h3 class="rc-h">À vérifier <span class="doux">touche une ligne pour confirmer ou changer le produit</span></h3>
-      <ul class="rc-liste">${G.verifier.map((i) => ligne(L[i], i, etatLigne(L[i]) === 'aucun' ? 'Aucun produit associé' : 'Produit à confirmer', 'a-voir')).join('')}</ul>` : ''}
+      <ul class="rc-liste">${G.verifier.map((i) => ligne(L[i], i, etatLigne(L[i]) === 'aucun' ? 'Aucun produit associé' : 'Produit à confirmer', etatLigne(L[i]) === 'aucun' ? 'a-voir' : 'a-voir a-confirmer')).join('')}</ul>` : ''}
     ${G.ici.length ? `<h3 class="rc-h">Payé plus que le prix affiché chez ${esc(ban)} <span class="doux">à réclamer</span></h3><ul class="rc-liste rc-cartes">${G.ici.map((i) => carte(i, 'ici')).join('')}</ul>` : ''}
     ${G.indicatif.length ? `<h3 class="rc-h">Plus cher que le prix indicatif ${deBan} <span class="doux">à vérifier en magasin</span></h3><ul class="rc-liste rc-cartes">${G.indicatif.map((i) => carte(i, 'indicatif')).join('')}</ul>` : ''}
     ${G.ailleurs.length ? `<h3 class="rc-h">Moins cher ailleurs <span class="doux">pour la prochaine fois</span></h3><ul class="rc-liste rc-cartes">${G.ailleurs.map((i) => carte(i, 'ailleurs')).join('')}</ul>` : ''}
