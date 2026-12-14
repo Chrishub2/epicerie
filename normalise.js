@@ -453,3 +453,15 @@ export function marquerDouteux(lignes) {
   }
   return lignes;
 }
+
+// ---------------------------------------------------------------------
+// v187 : unités ajoutées par Chris ou par un foyer (« tranches », « dosettes ») — elles comptent des morceaux.
+// Placé à la fin du fichier : le début est recopié tel quel dans la fonction recolte-rabais.
+// ---------------------------------------------------------------------
+/** Déclare des unités de compte ({ id, pl }). Une unité déjà connue n'est jamais remplacée. */
+export function declarerUnitesCompte(unites) {
+  for (const u of unites || []) for (const m of [u?.id, u?.pl]) {
+    const k = cleUnite(m);
+    if (k && !UNITES[k]) UNITES[k] = ['unite', 1];
+  }
+}

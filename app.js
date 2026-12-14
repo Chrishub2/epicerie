@@ -7,7 +7,9 @@ import * as S from './store.js';
 import { $, $$, esc, argent, texteOffre, ouvrirModale, fermerModale, offresArticle, meilleureOffre, libelleUnitaire, brancherPrixCommuns,
   libelleFin, joursRestants, nomBanniere, puce, toast, nomOffre, villeMagasin, logo, logoVille, logoMagasin, brancherSelecteurRayon, banniereActive, magasinsActifs, villesColonne } from './ui.js';
 import { BANNIERES, BANNIERES_MAGASIN } from './demo-data.js';
-import { analyserOffre, analyserFormat, formatLisible, gtinVariantes, normaliser, prixComparable, conditionsOffre } from './normalise.js';
+import { analyserOffre, analyserFormat, formatLisible, gtinVariantes, normaliser, prixComparable, conditionsOffre, declarerUnitesCompte } from './normalise.js';
+import { unitesDesFormats } from './format-standard.js';
+import { htmlChampFormat, brancherChampsFormat } from './champ-format.js';
 import { ouvrirScan, photoProduit } from './scan.js';
 import { vueRecettes } from './recettes.js';
 import { analyserIngredient } from './ingredients.js';
@@ -2271,7 +2273,7 @@ function htmlVariantes(a) {
   const offres = offresArticle(a).filter((o) => o.pu != null);
   const formulaire = (v = {}) => `<div class="carte" style="margin:6px 0;background:var(--gris-fond)">
     <div class="rang"><div class="champ grandir"><label>Marque</label><input data-vf="marque" value="${esc(v.marque || '')}" placeholder="Tilda"></div>
-      <div class="champ grandir"><label>Format</label><input data-vf="format" value="${esc(v.format || '')}" placeholder="2 kg"></div></div>
+      <div class="champ grandir"><label>Format</label>${htmlChampFormat(v.format || '', { attrs: 'data-vf="format"', unites: unitesEnPlus() })}</div></div>
     <div class="champ"><label>Précision (facultatif)</label><input data-vf="nom" value="${esc(v.nom || '')}" placeholder="ex. grains longs, bio"></div>
     <div class="champ"><label>Code(s)-barres (facultatif, séparés par une virgule)</label><input data-vf="codes" inputmode="numeric" value="${esc((v.codes || []).join(', '))}"></div>
     <div class="rang"><button class="btn" data-vok>✓ Enregistrer</button><button class="btn sec" data-vannule>Annuler</button></div></div>`;
@@ -2483,6 +2485,20 @@ function brancherAConfirmer(c, articleId, rouvrir) {
   });
 }
 
+// --- Unités de format (v187) -------------------------------------------
+// En plus de la liste de départ : la liste commune (ajoutée par l'administrateur) et les unités que le foyer
+// a ajoutées, retrouvées dans les formats de ses fiches (rien d'autre n'est enregistré).
+const unitesAjoutees = [];   // ajoutées dans cette session, avant que la fiche soit enregistrée
+function unitesEnPlus() {
+  const connues = [...Sync.unitesCommunes(), ...unitesAjoutees];
+  const formats = (S.get().articles || []).flatMap((a) => [a.format, ...(a.variantes || []).map((v) => v.format)]);
+  const toutes = [...connues, ...unitesDesFormats(formats, connues)];
+  declarerUnitesCompte(toutes);   // le moteur de prix les compte comme des morceaux ($/unité)
+  return toutes;
+}
+let unitesPrevues = false;
+S.abonner(() => { if (!unitesPrevues) { unitesPrevues = true; setTimeout(() => { unitesPrevues = false; unitesEnPlus(); }, 0); } });
+
 // --- Fiche article ----------------------------------------------------
 export function ficheArticle(articleId, ligneId) {
   const choix = choixNomDe(articleId);   // v120 : les bannières ont répondu pour ton nom → d'abord le choix
@@ -2493,6 +2509,7 @@ export function ficheArticle(articleId, ligneId) {
   if (!a) return;
   const l = e.liste.find((x) => x.id === ligneId);
   const photos = e.photos.filter((p) => p.articleId === a.id);
+  brancherChampsFormat($('#modale'), { unites: unitesEnPlus, surNouvelleUnite: (u) => { unitesAjoutees.push(u); } });
   ouvrirModale(a.nom, `
     ${a.exclusif ? `<div class="alerte ambre">Vendu seulement chez <b>${esc(nomBanniere(a.exclusif))}</b> : les autres bannières sont ignorées pour ce produit.</div>` : ''}
     <button class="btn ${a.codes?.length ? 'sec' : ''}" id="fScan" style="width:100%;margin-bottom:10px">▥ Scanner le code-barres</button>
@@ -2542,11 +2559,9 @@ export function ficheArticle(articleId, ligneId) {
         <option value="kg" ${a.uniteRef === 'kg' ? 'selected' : ''}>$/kg</option>
         <option value="l" ${a.uniteRef === 'l' ? 'selected' : ''}>$/L</option>
         <option value="unite" ${a.uniteRef === 'unite' ? 'selected' : ''}>$/unité</option></select></div>
-    </div>
-    <div class="rang">
-      <div class="champ grandir"><label>Format habituel</label><input id="fFormat" value="${esc(a.format || '')}" placeholder="454 g, 4 L, 12 x 355 mL"></div>
       <div class="champ"><label>Local 🍁</label><select id="fLocal"><option value="1" ${a.local ? 'selected' : ''}>Oui</option><option value="0" ${!a.local ? 'selected' : ''}>Non</option></select></div>
     </div>
+    <div class="champ"><label>Format habituel</label>${htmlChampFormat(a.format || '', { attrs: 'id="fFormat"', unites: unitesEnPlus() })}</div>
     <div class="champ"><label>Vendu seulement chez</label><select id="fExclusif"><option value="">— Toutes les bannières —</option>
       ${Object.entries(BANNIERES).filter(([, b]) => !b.enLigneSeulement).map(([k, b]) => `<option value="${k}" ${a.exclusif === k ? 'selected' : ''}>${esc(b.nom)}</option>`).join('')}</select></div>
     ${(() => { const r = remplacementDe(a, e.utilisateur); return `<div class="champ"><label for="fRempl">Remplacement accepté <span class="doux" id="fRemplDefaut" ${r === REMPLACEMENT_DEFAUT ? '' : 'hidden'}>(défaut)</span> <span class="pastille">pour toi seulement</span></label>

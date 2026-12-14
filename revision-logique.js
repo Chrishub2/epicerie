@@ -3,6 +3,8 @@
 // Une alerte n'empêche rien : elle trie la file pour que l'administrateur aille vite sur les fiches nettes.
 // =====================================================================
 
+import { lireFormat, uniteInconnue } from './format-standard.js';
+
 const codesDe = (d) => [...new Set([...(d?.codes || []), ...(d?.variantes || []).flatMap((v) => v.codes || [])].map(String))];
 const marqueDe = (d) => d?.marque || (d?.variantes || []).find((v) => v.marque)?.marque || '';
 const formatDe = (d) => d?.format || (d?.variantes || []).find((v) => v.format)?.format || '';
@@ -11,8 +13,9 @@ const formatDe = (d) => d?.format || (d?.variantes || []).find((v) => v.format)?
  * Alertes d'une fiche proposée.
  * @param doublons fiches communes qui lui ressemblent (rendues par la base)
  * @param note     remarque du contrôle automatique (modèle local), s'il y en a une
+ * @param unites   unités de format ajoutées à la liste commune ({ id, pl })
  */
-export function alertesFiche(d, doublons = [], note = '') {
+export function alertesFiche(d, doublons = [], note = '', unites = []) {
   const a = [];
   const nom = String(d?.nom || '').trim();
   if (nom.length < 3) a.push('nom très court');
@@ -24,6 +27,8 @@ export function alertesFiche(d, doublons = [], note = '') {
   const format = formatDe(d);
   if (!format) a.push('sans format');
   else if (!/\d/.test(format)) a.push('format sans chiffre');
+  // v187 : format hors standard (« 430 », « 6 à 10 unités »). Une unité nouvelle (« 12 capsules ») est signalée à part, dans la page.
+  else if (!lireFormat(format, unites) && !uniteInconnue(format, unites)) a.push('format à vérifier');
   if (!codesDe(d).length && !d?.sansCode) a.push('sans code-barres');
   if (!d?.imageUrl) a.push('sans image');
   if (!d?.generique) a.push('famille inconnue');

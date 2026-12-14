@@ -33,6 +33,10 @@
   .x:hover { border-color: var(--ligne); }
   .ajout { justify-self: start; margin-left: 68px;padding: 1px 8px; font-size: 12px; color: var(--doux); border-style: dashed; }
   .puce button { font: inherit; padding: 0 0 0 4px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+  .champs .ligne-format { display: grid; grid-template-columns: 62px 1fr; gap: 6px; align-items: start; font-size: 12px; color: var(--doux); }
+  .champs .ligne-format > span { padding-top: 7px; }
+  .champs .chf { font-size: 14px; }
+  .champs .chf-c select { padding: 4px 6px; border-radius: 6px; }
   .meta { font-size: 12.5px; color: var(--doux); overflow-wrap: anywhere; }
   .puces { display: flex; flex-wrap: wrap; gap: 5px; }
   .puce { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--fond-alerte); color: var(--alerte); }
@@ -71,11 +75,26 @@
 // Une fiche approuvée devient lisible par tous les comptes, sans auteur. Rien n'est effacé : un refus garde la proposition.
 import { SUPABASE_URL, SUPABASE_CLE_PUBLIQUE, SUPABASE_JS } from './config.js';
 import { alertesFiche, ajoutsComplement } from './revision-logique.js';
+import { uniteInconnue } from './format-standard.js';
+import { htmlChampFormat, brancherChampsFormat } from './champ-format.js';
 
 const $ = (s, c = document) => c.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 let sb = null, propositions = [], approuvees = [], filtre = 'toutes';
 const coches = new Set();
+// Unités de format ajoutées à la liste commune (db/unites-communes.sql) ; la liste de départ est dans format-standard.js.
+let unitesCommunes = [];
+const ligneFormat = (d) => `<div class="ligne-format"><span>Format</span>${htmlChampFormat(d.format || '', { attrs: 'data-champ="format"', unites: unitesCommunes })}</div>`;
+async function chargerUnites() {
+  const { data, error } = await sb.from('unites_communes').select('id,pluriel').order('id');
+  if (!error) unitesCommunes = (data || []).map((u) => ({ id: u.id, pl: u.pluriel }));
+}
+/** Ajoute une unité à la liste commune (administrateur). Elle sert aussitôt à toutes les fiches de la page. */
+async function ajouterUniteCommune(u) {
+  if (!unitesCommunes.some((x) => x.id === u.id)) unitesCommunes.push(u);
+  const { error } = await sb.rpc('ajouter_unite_commune', { p_id: u.id, p_pluriel: u.pl });
+  etat(error ? `Unité « ${u.pl} » gardée pour cette page seulement : ${error.message}` : `Unité « ${u.pl} » ajoutée à la liste commune.`);
+}
 
 /** Ligne Marque : ✕ la retire pour ce produit (sansMarque, ex. viande du boucher) ; « + Marque » la remet. */
 const ligneMarque = (d) => d.sansMarque
@@ -94,13 +113,15 @@ async function demarrer() {
   if (!data.session) { message('Connecte-toi d\'abord dans l\'app (Plus → Mon foyer), puis reviens ici.'); return; }
   const { data: admin } = await sb.rpc('est_admin');
   if (admin !== true) { message('Cette page est réservée à l\'administrateur du catalogue commun.'); return; }
+  await chargerUnites();
+  brancherChampsFormat($('#grille'), { unites: () => unitesCommunes, surNouvelleUnite: ajouterUniteCommune });
   await charger();
 }
 
 async function charger() {
   const { data, error } = await sb.rpc('propositions_a_reviser', { p_statut: 'proposee' });
   if (error) { message(`Lecture impossible : ${error.message}`); return; }
-  propositions = (data || []).map((p) => ({ ...p, alertes: alertesFiche(p.data, p.doublons, p.note), ajouts: p.genre === 'complement' ? ajoutsComplement(p.commun, p.data) : [] }));
+  propositions = (data || []).map((p) => ({ ...p, alertes: alertesFiche(p.data, p.doublons, p.note, unitesCommunes), ajouts: p.genre === 'complement' ? ajoutsComplement(p.commun, p.data) : [] }));
   for (const id of [...coches]) if (!propositions.some((p) => p.id === id)) coches.delete(id);
   rendre();
 }
@@ -135,7 +156,7 @@ function rendreApprouvees() {
         <div class="champs">
           <label>Nom <input data-champ="nom" value="${esc(d.nom)}"></label>
           ${ligneMarque(d)}
-          <label>Format <input data-champ="format" value="${esc(d.format || '')}"></label>
+          ${ligneFormat(d)}
         </div>
       </div>
       <div class="meta">${[d.rayonNom && `Rayon : ${esc(d.rayonNom)}`, retiree ? 'retirée du catalogue' : ''].filter(Boolean).join(' · ')}</div>
@@ -155,6 +176,7 @@ function rendre() {
   $('#grille').innerHTML = v.map((p) => {
     const d = p.data;
     const codes = [...new Set([...(d.codes || []), ...(d.variantes || []).flatMap((x) => x.codes || [])])];
+    const unite = uniteInconnue(d.format, unitesCommunes);   // « 12 capsules » : unité d'un foyer, pas encore dans la liste commune
     return `<article class="fiche${coches.has(p.id) ? ' cochee' : ''}" data-id="${p.id}">
       <div class="tete">
         <input type="checkbox" aria-label="Sélectionner ${esc(d.nom)}" ${coches.has(p.id) ? 'checked' : ''}>
@@ -162,7 +184,7 @@ function rendre() {
         <div class="champs">
           <label>Nom <input data-champ="nom" value="${esc(d.nom)}"></label>
           ${ligneMarque(d)}
-          <label>Format <input data-champ="format" value="${esc(d.format || '')}"></label>
+          ${ligneFormat(d)}
         </div>
       </div>
       <div class="meta">${[d.rayonNom && `Rayon : ${esc(d.rayonNom)}`, codes.length ? `Codes : ${esc(codes.slice(0, 4).join(', '))}${codes.length > 4 ? '…' : ''}` : '',
@@ -172,8 +194,9 @@ function rendre() {
         ${p.alertes.map((a) => a === 'sans code-barres'
           ? `<span class="puce">${esc(a)}<button data-sans-code title="Pas de code-barres universel (boucherie, vrac) : un code du magasin reste une référence" aria-label="Confirmer sans code-barres">✕</button></span>`
           : `<span class="puce">${esc(a)}</span>`).join('')}
+        ${unite ? `<span class="puce">unité nouvelle : ${esc(unite.pl)}<button data-unite-commune="${esc(unite.id)}|${esc(unite.pl)}" title="Ajouter « ${esc(unite.pl)} » à la liste commune des unités" aria-label="Ajouter ${esc(unite.pl)} à la liste commune">＋</button></span>` : ''}
         ${d.sansCode && !codes.length ? '<span class="puce info">sans code universel<button data-remettre-code title="Annuler" aria-label="Annuler">↺</button></span>' : ''}
-        ${!p.alertes.length && p.genre !== 'complement' ? '<span class="puce ok">aucune alerte</span>' : ''}</div>
+        ${!p.alertes.length && !unite && p.genre !== 'complement' ? '<span class="puce ok">aucune alerte</span>' : ''}</div>
       ${p.genre === 'complement' ? `<div class="meta">Fiche commune : <b>${esc(p.commun?.nom || '?')}</b>. Ajouts : ${p.ajouts.length ? esc(p.ajouts.join(' ; ')) : 'aucun'}.</div>` : ''}
       ${(p.doublons || []).map((x) => `<div class="doublon"><span>Ressemble à : <b>${esc(x.nom)}</b> ${esc([x.marque, x.format].filter(Boolean).join(' · '))}</span>
         <button data-fusion="${esc(x.id)}">Verser dans celle-ci</button></div>`).join('')}
@@ -194,23 +217,37 @@ function ficheCorrigee(carte, p) {
   return d;
 }
 
+/** Avant de redessiner la page : garde ce qui a été tapé dans chaque carte (rien n'est envoyé à la base). */
+function garderSaisies() {
+  for (const carte of document.querySelectorAll('#grille .fiche')) {
+    const p = carte.dataset.commun ? approuvees.find((x) => x.id === carte.dataset.commun) : propositions.find((x) => x.id === carte.dataset.id);
+    if (!p) continue;
+    p.data = ficheCorrigee(carte, p);
+    if (!carte.dataset.commun) p.alertes = alertesFiche(p.data, p.doublons, p.note, unitesCommunes);
+  }
+}
+
 /** ✕ / ↺ : marque ou code-barres confirmés absents pour ce produit. Garde ce qui a été tapé, puis réaffiche la carte. */
 function basculer(carte, b) {
   const p = carte.dataset.commun ? approuvees.find((x) => x.id === carte.dataset.commun) : propositions.find((x) => x.id === carte.dataset.id);
   if (!p) return;
+  garderSaisies();
   const d = ficheCorrigee(carte, p);
   if ('sansMarque' in b.dataset) { d.sansMarque = true; delete d.marque; }
   if ('remettreMarque' in b.dataset) delete d.sansMarque;
   if ('sansCode' in b.dataset) d.sansCode = true;
   if ('remettreCode' in b.dataset) delete d.sansCode;
   p.data = d;
-  if (!carte.dataset.commun) p.alertes = alertesFiche(d, p.doublons, p.note);
+  if (!carte.dataset.commun) p.alertes = alertesFiche(d, p.doublons, p.note, unitesCommunes);
   rendre();
 }
 
 $('#grille').addEventListener('click', async (ev) => {
   const carte = ev.target.closest('.fiche');
   if (!carte) return;
+  if (ev.target.closest('[data-chf-racine]')) return;   // le champ Format gère ses propres boutons (champ-format.js)
+  const plus = ev.target.closest('[data-unite-commune]');
+  if (plus) { const [id, pl] = plus.dataset.uniteCommune.split('|'); plus.disabled = true; await ajouterUniteCommune({ id, pl }); garderSaisies(); rendre(); return; }
   const bascule = ev.target.closest('[data-sans-marque],[data-remettre-marque],[data-sans-code],[data-remettre-code]');
   if (bascule) { basculer(carte, bascule); return; }
   if (carte.dataset.commun) {   // fiche déjà au catalogue : corriger, retirer ou remettre (rien n'est effacé)

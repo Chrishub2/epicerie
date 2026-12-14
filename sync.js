@@ -478,7 +478,7 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
 const CLE_COMMUN = 'catalogue-commun';          // copie locale (IndexedDB)
 const CLE_PROPOSEES = 'epicerie-commun-envois';  // { _foyer, articleId: empreinte de ce qui a été proposé }
 const PROPOSITIONS_PAR_PASSAGE = 40;             // jamais de rafale
-let commun = { curseur: null, fiches: {}, prix: [] };
+let commun = { curseur: null, fiches: {}, prix: [], unites: [] };
 let consentement = null;   // { prix, prix_depuis } du foyer, ou null tant qu'il n'est pas lu
 let communLu = false, enProposition = false, admin = false;
 
@@ -486,6 +486,17 @@ let communLu = false, enProposition = false, admin = false;
 export const fichesCommunes = () => commun.fiches;
 /** Prix partagés par la communauté pour les secteurs du foyer (lignes de prix_communs, 9 dernières semaines). */
 export const prixCommuns = () => commun.prix || [];
+
+/** Unités de format ajoutées à la liste commune par l'administrateur (db/unites-communes.sql) : [{ id, pl }]. */
+export const unitesCommunes = () => commun.unites || [];
+async function chargerUnitesCommunes() {
+  const { data, error } = await sb.from('unites_communes').select('id,pluriel').order('id');
+  if (error) return false;   // table pas encore créée, ou hors ligne : la liste de départ suffit
+  const lues = (data || []).map((u) => ({ id: u.id, pl: u.pluriel }));
+  const change = JSON.stringify(lues) !== JSON.stringify(commun.unites || []);
+  commun.unites = lues;
+  return change;
+}
 
 /** Lit les prix partagés des secteurs où le foyer a un magasin. Remplace la copie locale (petite : 9 semaines). */
 async function chargerPrixCommuns() {
@@ -542,7 +553,8 @@ export async function chargerCommun() {
     if (data.length < 500) break;
   }
   const prixChange = estPret() ? await chargerPrixCommuns().catch(() => false) : false;
-  if (n || prixChange) { try { await S.ecrireDonnee(CLE_COMMUN, JSON.stringify(commun)); } catch { /* relu la prochaine fois */ } signaler(); }
+  const unitesChange = await chargerUnitesCommunes().catch(() => false);
+  if (n || prixChange || unitesChange) { try { await S.ecrireDonnee(CLE_COMMUN, JSON.stringify(commun)); } catch { /* relu la prochaine fois */ } signaler(); }
 }
 
 /** Propose au catalogue commun les fiches du foyer qui décrivent un produit, puis relie celles qui ont été acceptées. */
