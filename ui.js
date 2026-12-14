@@ -1,5 +1,5 @@
 // Outils partagés : échappement, fenêtre modale, calculs de prix.
-import { normaliser, libelleUnitaire, classer, analyserFormat, comparerParPoids, prixComparable, formatLisible, marquerDouteux, minimumOffre } from './normalise.js';
+import { normaliser, libelleUnitaire, classer, analyserFormat, comparerParPoids, prixComparable, formatLisible, marquerDouteux, minimumOffre, conditionsPourFoyer } from './normalise.js';
 import { get, generation } from './store.js';
 import { BANNIERES } from './demo-data.js';
 import { prixEnVigueur, etatPrix, agePrix, prixDuJour } from './rabais.js';
@@ -304,7 +304,8 @@ export function offresArticle(article, { avecAnciens = false } = {}) {
     if (etat === 'demo') { if (e.demo !== true) continue; etat = 'courant'; }
     lignes.push({ ...p, pu: n.prixUnitaire ?? null, prixArticle: n.prixArticle ?? null, uniteRef: n.uniteRef || article.uniteRef, erreur: n.erreur, economie,
       contenu, produitOffre: produitDeLOffre(article, p, v), formatVendu: fmt || '', etat, age: agePrix(p, auj),
-      ...(minimumOffre(p.offre, p.conditions, p.prixRegulier) || {}) });
+      ...(minimumOffre(p.offre, p.conditions, p.prixRegulier) || {}),
+      ...conditionsPourFoyer(p.conditions, p.banniere, e.cartes) });   // v178 : limite par client, carte requise
   }
   // v147 (règle de Chris) : par bannière et variante, seulement le prix d'aujourd'hui (le plus récent ;
   // un rabais encore valide plus bas passe devant). Les autres restent dans l'historique et le record.

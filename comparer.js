@@ -12,7 +12,10 @@ import { photoDe } from './visuels.js';
 
 let vue = 'tableau';      // 'tableau' | 'details' | 'online' | 'econo'
 let portee = 'liste';     // 'liste' | 'tout'
-let maxArrets = 2;
+// v178 : même nombre d'arrêts que la carte « Ton plan » de la liste (gardé sur ce téléphone)
+const PREF_ARRETS = 'plan.arrets';
+const lireArrets = () => { try { const n = Number(localStorage.getItem(PREF_ARRETS)); return [1, 2, 3, 4].includes(n) ? n : 2; } catch { return 2; } };
+let maxArrets = lireArrets();
 let nbSitesEnLigne = 1;
 
 // ---------------------------------------------------------------------
@@ -277,6 +280,7 @@ export function vueComparaison(v, rendre) {
   let opt = null;
   if (vue === 'econo') {
     const { forcees, ignorees } = e.optim;
+    maxArrets = lireArrets();
     opt = optimiser(maxArrets, { forcees, ignorees });
     const toutesCles = [...new Set([...optimiser(1).cles, ...forcees, ...ignorees])];
     if (!opt.nb) html += `<div class="vide">Ta liste est vide.</div>`;
@@ -300,7 +304,16 @@ export function vueComparaison(v, rendre) {
 
   $$('[data-portee]', v).forEach((b) => b.onclick = () => { portee = b.dataset.portee; rendre(); });
   $$('[data-vue]', v).forEach((b) => b.onclick = () => { vue = b.dataset.vue; window.scrollTo(0, 0); rendre(); });
-  $('#maxArrets', v)?.addEventListener('change', (ev) => { maxArrets = Number(ev.target.value); rendre(); });
+  $('#maxArrets', v)?.addEventListener('change', (ev) => {
+    maxArrets = Number(ev.target.value);
+    try { localStorage.setItem(PREF_ARRETS, String(maxArrets)); } catch { /* navigation privée */ }
+    rendre();
+  });
+  $$('[data-masquer]', v).forEach((b) => b.onclick = () => S.maj((x) => {
+    const k = b.dataset.masquer; const o = (x.optim ||= { forcees: [], ignorees: [] });
+    if (o.ignorees.includes(k)) o.ignorees = o.ignorees.filter((y) => y !== k);
+    else { o.ignorees.push(k); o.forcees = o.forcees.filter((y) => y !== k); }
+  }));
   $$('[data-cle]', v).forEach((b) => b.onclick = () => S.maj((x) => {
     const k = b.dataset.cle; const o = (x.optim ||= { forcees: [], ignorees: [] });
     if (o.forcees.includes(k)) { o.forcees = o.forcees.filter((y) => y !== k); o.ignorees.push(k); }
@@ -340,10 +353,16 @@ function celluleProduit(a) {
 /** Tableau : une ligne par aliment, une colonne par bannière ; vert = moins cher, rouge = plus cher. */
 function matrice(articles) {
   const offres = articles.map((a) => ({ a, os: offresArticle(a) }));
-  const cles = [...new Set(offres.flatMap(({ os }) => os.filter((o) => o.pu != null).map(cleOffre)))];
+  const toutes = [...new Set(offres.flatMap(({ os }) => os.filter((o) => o.pu != null).map(cleOffre)))];
   const ordre = Object.keys(BANNIERES);
-  cles.sort((x, y) => ordre.indexOf(banniereDeCle(x)) - ordre.indexOf(banniereDeCle(y)) || x.localeCompare(y));
-  return `<div class="tableau-wrap"><table class="matrice">
+  toutes.sort((x, y) => ordre.indexOf(banniereDeCle(x)) - ordre.indexOf(banniereDeCle(y)) || x.localeCompare(y));
+  // v178 (demande de Chris) : magasins au choix dans le tableau. Un magasin masqué ici est aussi ignoré dans Écono.
+  const masquees = S.get().optim?.ignorees || [];
+  const cles = toutes.filter((k) => !masquees.includes(k));
+  const puces = `<div class="doux" style="margin:0 0 4px">Magasins affichés — touche pour masquer ou remettre :</div>
+    <div class="rang envelopper" style="margin-bottom:8px">${toutes.map((k) => `<button class="puce-ban ${masquees.includes(k) ? 'ignoree' : ''}" data-masquer="${esc(k)}" aria-pressed="${masquees.includes(k) ? 'false' : 'true'}">${masquees.includes(k) ? '✕ ' : ''}${logoCleHtml(k)}</button>`).join('')}</div>`;
+  if (!cles.length) return `${puces}<div class="vide">Tous les magasins sont masqués.</div>`;
+  return `${puces}<div class="tableau-wrap"><table class="matrice">
     <thead><tr><th>Aliment</th>${cles.map((k) => `<th>${logoCleHtml(k)}${k.startsWith('perso:') ? '<div class="doux">rabais perso</div>' : ''}</th>`).join('')}</tr></thead>
     <tbody>${offres.map(({ a, os }) => {
       const parCle = {};

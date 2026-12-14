@@ -7,7 +7,7 @@ import * as S from './store.js';
 import { $, $$, esc, argent, texteOffre, ouvrirModale, fermerModale, offresArticle, meilleureOffre, libelleUnitaire,
   libelleFin, joursRestants, nomBanniere, puce, toast, nomOffre, villeMagasin, logo, logoVille, logoMagasin, brancherSelecteurRayon, banniereActive, magasinsActifs, villesColonne } from './ui.js';
 import { BANNIERES, BANNIERES_MAGASIN } from './demo-data.js';
-import { analyserOffre, analyserFormat, formatLisible, gtinVariantes, normaliser, prixComparable } from './normalise.js';
+import { analyserOffre, analyserFormat, formatLisible, gtinVariantes, normaliser, prixComparable, conditionsOffre } from './normalise.js';
 import { ouvrirScan, photoProduit } from './scan.js';
 import { vueRecettes } from './recettes.js';
 import { analyserIngredient } from './ingredients.js';
@@ -121,7 +121,7 @@ export function rendre() {
   $$('#onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.onglet === onglet));
   document.body.classList.toggle('onglet-liste', onglet === 'liste');
   document.body.classList.remove('pc-large');   // v169 : remis par vueListe en Prépa. sur le PC seulement
-  if (onglet !== 'liste') { masquerSuggestions(); $('#champAjout').classList.remove('ouvert'); montrerPuces(); }
+  if (onglet !== 'liste') { masquerSuggestions(); $('#champAjout').classList.remove('ouvert'); montrerPuces(); majTotalHorsListe(); }
   const v = $('#vue');
   if (onglet === 'liste') vueListe(v);
   else if (onglet === 'comparer') vueComparaison(v, rendre);
@@ -782,8 +782,7 @@ function banDeCle(cle) {
 
 /** « Limite de 3 par client », « max. 4 »… dans les conditions d'une offre → 3, 4. */
 function maxParClient(o) {
-  const m = String(o?.conditions || '').match(/(?:max(?:imum)?\.?|limite(?:\s+de)?)\D{0,12}(\d{1,2})\b/i);
-  return m ? Number(m[1]) : null;
+  return o?.limite ?? conditionsOffre(o?.conditions).limite;   // v178 : une seule lecture des conditions (normalise.js)
 }
 
 /** Prix unitaire court pour une case : « 1,52 $/kg », « 2,99 $/u ». */
@@ -822,7 +821,11 @@ function htmlPrixCase(o, u, { avecMax = true, vendu = false } = {}) {
     : o.aVerifier ? '<span class="pdoute" title="Prix marqué « à vérifier » (lecture incertaine) : jamais retenu comme le moins cher">⚠</span>' : '';   // v150
   // v147 : « N pour X $ » avec minimum (« ou 4 $ l'unité ») → rappel « min N »
   const mini = o.minimum ? `<span class="pmax" title="${o.prixSeul != null ? `Sous ${o.minimum} : ${argent(o.prixSeul)} l'unité` : `Seulement à l'achat de ${o.minimum}`}">min ${o.minimum}</span>` : '';
-  return `${doute}${max ? `<span class="pmax">${max} max</span>` : ''}${mini}<span class="pp ${promo ? 'promo' : ''}${o.douteux || o.aVerifier ? ' douteux' : ''}">${puCourt(o.pu, o.uniteRef || u)}</span>${dessous}${
+  // v178 : prix réservé aux membres → « carte » ; « carte ? » si aucune carte de ce programme n'est dans l'app
+  const carte = o.carte ? `<span class="pmax" title="${o.sansCarte
+    ? `Prix avec la carte de fidélité, et aucune carte de ce magasin n'est dans l'app (Plus → Cartes fidélité).${o.prixSansCarte ? ` Sans la carte : ${argent(o.prixSansCarte)} — c'est ce prix qui est compté.` : ' Le prix sans la carte n\'est pas connu : le prix membre est compté.'}`
+    : 'Prix avec ta carte de fidélité'}">${o.sansCarte ? 'carte ?' : 'carte'}</span>` : '';
+  return `${doute}${max ? `<span class="pmax">${max} max</span>` : ''}${mini}${carte}<span class="pp ${promo ? 'promo' : ''}${o.douteux || o.aVerifier ? ' douteux' : ''}">${puCourt(o.pu, o.uniteRef || u)}</span>${dessous}${
     fv ? `<span class="pfv">${esc(fv)}</span>` : ''}`;
 }
 
@@ -1270,6 +1273,25 @@ function vueEpicerie(v, b, toutes) {
     el.querySelectorAll('[data-fiche]').forEach((f) => f.onclick = () => ficheArticle(f.dataset.fiche, id));
     el.querySelector('[data-photomag]')?.addEventListener('click', (ev) => { ev.stopPropagation(); identifierArticle(ev.currentTarget.dataset.photomag, id); });
   });
+}
+
+/** v178 — Le total de la liste (et l'économie) reste en haut sur tous les onglets : même calcul que Prépa. */
+function majTotalHorsListe() {
+  const e = S.get();
+  const cols = banColonnes();
+  let total = 0, eco = 0, n = 0;
+  for (const l of e.liste) {
+    if (l.coche) continue;
+    const a = e.articles.find((x) => x.id === l.articleId);
+    if (!a) continue;
+    n++;
+    const r = rangeeListe(l, a, cols);
+    if (!r.offre || l.indisponible) continue;
+    const c = coutPour(l, a, cleOffre(r.offre));
+    if (c != null) total += c;
+    if (r.offre.economie) eco += r.offre.economie * l.quantite;
+  }
+  $('#totalListe').innerHTML = n ? `<span>${argent(total)}</span>${eco > 0.004 ? `<span class="tl-eco" title="Économie totale">${SVG_ETIQ}−${argent(eco)}</span>` : ''}` : '';
 }
 
 function vueListe(v) {

@@ -75,7 +75,9 @@ body { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
 header { background: #1f7a4d; color: #fff;
   padding: calc(6px + env(safe-area-inset-top)) 10px 6px; display: block; }
 body.onglet-liste header { position: sticky; top: 0; z-index: 7; padding-bottom: 8px; }
-body:not(.onglet-liste) .barre-liste, body:not(.onglet-liste) .puces-mag { display: none; }
+/* v178 : hors de l'onglet Liste, la barre ne garde que le total (et l'économie) */
+body:not(.onglet-liste) .puces-mag, body:not(.onglet-liste) .barre-liste > :not(.total-liste) { display: none; }
+body:not(.onglet-liste) .barre-liste:has(.total-liste:empty) { display: none; }
 /* Calendrier de l'en-tête : couleurs en transparence pour suivre chaque habillage */
 .cal-entete { display: flex; align-items: center; justify-content: center; gap: 8px; max-width: 720px; margin: 0 auto 6px; }
 .cal-entete .cal-m { font-weight: 700; font-size: 13px; opacity: .9; min-width: 34px; text-transform: capitalize; }

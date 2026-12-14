@@ -350,8 +350,46 @@ export function besoinPour({ format, formatPref, uniteRef }, offres, quantite) {
 export function coutOffreQuantite(o, quantite, besoin) {
   if (o.minimum && quantite < o.minimum) return o.prixSeul != null ? o.prixSeul * quantite : null;
   // Besoin en poids : une offre dont le poids est inconnu n'est pas comparable (boîte de 18,79 $ contre paquets de 4 × 90 g)
-  if (besoin && typeof besoin === 'object') return o.pc != null ? o.pc * besoin.poids : null;
-  return besoin != null ? o.pu * besoin : (o.prixArticle != null ? o.prixArticle * quantite : null);
+  let c;
+  if (besoin && typeof besoin === 'object') c = o.pc != null ? o.pc * besoin.poids : null;
+  else c = besoin != null ? o.pu * besoin : (o.prixArticle != null ? o.prixArticle * quantite : null);
+  if (c == null) return null;
+  const pn = o.prixNum > 0 ? o.prixNum : null;
+  // v178 — carte requise que le foyer n'a pas : le prix « sans carte » imprimé remplace le prix membre
+  if (o.sansCarte && o.prixSansCarte > 0 && pn) return c * (o.prixSansCarte / pn);
+  // v178 — limite par client : au-delà de la limite, les articles en plus sont au prix régulier (s'il est connu)
+  if (o.limite && quantite > o.limite && pn && o.prixRegulier > pn) {
+    c *= (o.limite + (quantite - o.limite) * (o.prixRegulier / pn)) / quantite;
+  }
+  return c;
+}
+
+/**
+ * v178 — Ce qu'il faut pour obtenir le prix, lu dans les conditions de la circulaire :
+ *  - limite : « limite de 4 », « limite 3 par client », « max. 2 » → nombre d'articles au prix réduit ;
+ *  - carte : « prix membre », « avec carte Scène+ », « membres seulement » → carte de fidélité requise
+ *    (pas les points bonis, ni « produits admissibles à la carte… ») ;
+ *  - prixSansCarte : « (non-membre 4,99 $) », « (2,47 $ sans carte) » → prix d'un article sans la carte.
+ */
+export function conditionsOffre(conditions) {
+  const c = String(conditions || '').toLowerCase().replace(/\u00a0/g, ' ');
+  if (!c) return { limite: null, carte: false, prixSansCarte: null };
+  const l = c.match(/(?:max(?:imum)?\.?|limite(?:\s+de)?)\D{0,12}(\d{1,2})\b/);
+  const carte = /\bprix\s+membres?\b|\bavec\s+(?:la\s+|votre\s+)?carte\b|\bmembres?\s+seulement\b|\br[ée]serv[ée]e?s?\s+aux\s+membres\b/.test(c);
+  const s = c.match(/(?:non[- ]membres?|sans\s+(?:la\s+)?carte)\s*:?\s*(\d+(?:[.,]\d+)?)/) || c.match(/(\d+(?:[.,]\d+)?)\s*\$?\s*sans\s+(?:la\s+)?carte/);
+  return { limite: l ? Number(l[1]) : null, carte, prixSansCarte: carte && s ? nombre(s[1]) : null };
+}
+
+/** v178 — Programme de fidélité d'une bannière (clés de PROGRAMMES) ; null si elle n'en a pas dans l'app. */
+export const PROGRAMME_DE_BANNIERE = { maxi: 'pc_optimum', provigo: 'pc_optimum', metro: 'metro_moi', super_c: 'metro_moi',
+  iga: 'scene_plus', jean_coutu: 'jean_coutu', costco: 'costco' };
+
+/** v178 — Conditions d'une offre pour CE foyer : sansCarte = la carte est requise et aucune carte de ce programme n'est dans l'app. */
+export function conditionsPourFoyer(conditions, banniere, cartes = []) {
+  const k = conditionsOffre(conditions);
+  const prog = PROGRAMME_DE_BANNIERE[banniere] || null;
+  const sansCarte = k.carte && !!prog && !(cartes || []).some((x) => x.programme === prog);
+  return { ...(k.limite ? { limite: k.limite } : {}), ...(k.carte ? { carte: true, sansCarte, prixSansCarte: k.prixSansCarte } : {}) };
 }
 
 /**
