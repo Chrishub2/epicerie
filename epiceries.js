@@ -9,7 +9,7 @@ import * as S from './store.js';
 import { $, $$, esc, argent, ouvrirModale, fermerModale, toast, nomBanniere, puce } from './ui.js';
 import { normaliser, analyserFormat, formatLisible } from './normalise.js';
 import { remplacerPrixLus } from './envoi.js';
-import { changementsPrix, relevesTries, familleSource } from './historique-prix.js';
+import { changementsPrix, relevesTries, releveDePrix } from './historique-prix.js';
 
 const API = 'https://epiceries.ca/api';
 export const MAGASINS_EC = { maxi: 'maxi', iga: 'iga', superc: 'super_c', metro: 'metro', provigo: 'provigo', walmart: 'walmart' };
@@ -306,12 +306,8 @@ export async function afficherHistorique(article, zone) {
   for (const p of S.get().prix.filter((x) => x.articleId === article.id && x.observeLe && x.source !== 'epiceries_ca' && x.source !== 'demo')) {
     const n = normaliser(p.offre, p.format || article.format, article.uniteRef);
     if (n.prixUnitaire != null) points.push({ ban: p.banniere, t: new Date(p.observeLe).getTime(), pu: n.prixUnitaire, rabais: p.type !== 'regulier', src: p.source });
-    if (n.prixUnitaire != null && !p.annule) {
-      const rabais = !!p.type && p.type !== 'regulier';
-      releves.push({ date: String(p.observeLe).slice(0, 10), banniere: p.banniere, cle: `${p.banniere}|${p.varianteId || ''}|${familleSource(p.source)}`,
-        pu: n.prixUnitaire, rabais, regulierPu: rabais && p.prixRegulier > 0 && p.prixNum > 0 ? n.prixUnitaire * (p.prixRegulier / p.prixNum) : null,
-        format: p.format || article.format || null, aff: texteOffre(p.offre), source: p.source });
-    }
+    const rv = releveDePrix(p, article);
+    if (rv) releves.push(rv);
   }
   // Historique épiceries.ca
   for (const lien of article.liens || []) {
@@ -345,10 +341,15 @@ export async function afficherHistorique(article, zone) {
     const serie = (parBan[p.ban] ??= new Map());
     const ex = serie.get(jour);
     if (!ex || p.pu < ex.pu) serie.set(jour, { ...p, t: new Date(jour).getTime() });
-    dernierParProduit[`${p.ban}|${p.lien || p.src}`] = p.pu;
+    dernierParProduit[`${p.ban}|${p.lien || p.src}`] = { pu: p.pu, t: p.t };
   }
   for (const ban of Object.keys(parBan)) parBan[ban] = [...parBan[ban].values()].sort((a, b) => a.t - b.t);
-  const actuel = (ban) => Math.min(...Object.entries(dernierParProduit).filter(([k]) => k.startsWith(ban + '|')).map(([, v]) => v));
+  // v180 : « actuel » ne regarde que les sources vues dans les 14 jours précédant le relevé le plus récent du magasin
+  const actuel = (ban) => {
+    const ds = Object.entries(dernierParProduit).filter(([k]) => k.startsWith(ban + '|')).map(([, v]) => v);
+    const tMax = Math.max(...ds.map((d) => d.t));
+    return Math.min(...ds.filter((d) => d.t >= tMax - 14 * 864e5).map((d) => d.pu));
+  };
 
   // Graphique
   const W = 340, H = 170, G = 38, B = 22;

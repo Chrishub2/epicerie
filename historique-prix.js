@@ -10,7 +10,7 @@
 //   pu         = prix comparable (au kg, au L ou à l'unité) tel que relevé ;
 //   regulierPu = prix régulier comparable quand le relevé est un rabais (null s'il n'est pas connu).
 // =====================================================================
-import { analyserFormat } from './normalise.js';
+import { analyserFormat, normaliser } from './normalise.js';
 
 export const SEUIL_CHANGEMENT = 2;   // % : en dessous, c'est un arrondi, pas un changement
 
@@ -19,6 +19,21 @@ const arr1 = (x) => Math.round(x * 10) / 10;
 
 /** Famille de la source d'un prix : « en ligne » (site, épiceries.ca) ou « magasin » (reçu, photo, saisie, circulaire). */
 export const familleSource = (source) => (source === 'site_banniere' || source === 'epiceries_ca' ? 'enligne' : 'magasin');
+
+/**
+ * Relevé daté à partir d'un prix gardé dans l'app (reçu, photo, saisie, circulaire, site) ; null si le prix est annulé,
+ * sans date, ou impossible à ramener à l'unité de la fiche.
+ */
+export function releveDePrix(p, article) {
+  const date = String(p?.observeLe || p?.debut || '').slice(0, 10);
+  if (!p || p.annule || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const n = normaliser(p.offre, p.format || article?.format, article?.uniteRef);
+  if (n.prixUnitaire == null) return null;
+  const rabais = !!p.type && p.type !== 'regulier';
+  return { date, banniere: p.banniere, cle: `${p.banniere}|${p.varianteId || ''}|${familleSource(p.source)}`,
+    pu: n.prixUnitaire, rabais, regulierPu: rabais && p.prixRegulier > 0 && p.prixNum > 0 ? n.prixUnitaire * (p.prixRegulier / p.prixNum) : null,
+    format: p.format || article?.format || null, aff: typeof p.offre === 'number' ? `${p.offre.toFixed(2).replace('.', ',')} $` : String(p.offre ?? ''), source: p.source };
+}
 
 /**
  * Changements repérés dans les relevés, du plus récent au plus ancien. Dans chaque série (cle), on suit le prix

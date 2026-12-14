@@ -35,9 +35,11 @@ export function vuePlus(v) {
   if (section === 'foyer') return vueFoyer(v);
   if (section === 'circulaires') return vueCirculaires(v);
   if (section === 'lecons') return vueLecons(v);
+  if (section === 'suivi') return import('./vue-suivi.js').then((m) => m.vueSuivi(v, retour(), brancherRetour));
   const e = S.get();
   const st = Sync.etatSync();
   const menu = [
+    ['suivi', '📊', 'Suivi : économies, rabais et prix', 'Économies par mois, rabais de la semaine sur ta liste, rachats à prévoir, fraîcheur des prix, contrôle de 5 prix'],
     ['circulaires', '📰', 'Circulaires de la semaine', 'Charge tes captures par bannière, puis envoie : Claude les lit sur le PC quand tu le lui demandes'],
     ['foyer', '👪', 'Mon foyer et partage', st.foyer ? `Partagé · ${st.membres.length} membre(s)` : st.connecte ? 'Connecté — crée ou joins ton foyer' : 'Connecte-toi pour partager la liste et activer l\'IA'],
     ['releve', '🏷️', 'Relevé de prix en magasin', 'Photographie des étiquettes pour ton inventaire de prix, sans rien acheter'],
@@ -52,7 +54,7 @@ export function vuePlus(v) {
   ];
   v.innerHTML = menu.map(([k, ic, t, s]) => `<button class="carte rang" data-s="${k}" style="width:100%;text-align:left;font:inherit;color:inherit">
     <span style="font-size:24px">${ic}</span><span class="grandir"><b>${t}</b><div class="doux">${s}</div></span><span>›</span></button>`).join('')
-    + `<p class="doux">À venir : vérification automatique de chaque ligne de reçu contre les prix attendus, économies par bannière/semaine/mois, cycles de rabais, rappels de produits.</p>`;
+;
   $$('[data-s]', v).forEach((b) => b.onclick = () => { section = b.dataset.s; vuePlus(v); });
   // Version installée sur ce téléphone
   v.insertAdjacentHTML('beforeend', '<p class="doux" id="versionApp" style="text-align:center"></p>');
