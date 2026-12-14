@@ -11,7 +11,8 @@ import { analyserOffre, analyserFormat, formatLisible, gtinVariantes, normaliser
 import { ouvrirScan, photoProduit } from './scan.js';
 import { vueRecettes } from './recettes.js';
 import { analyserIngredient } from './ingredients.js';
-import { memeNom, pertinenceNoms } from './noms.js';
+import { memeNom, pertinenceNoms, pertinenceNomsApprox, marquesArticle } from './noms.js';
+import { pertinenceApprox, poidsHabitude } from './recherche-floue.js';
 import { calendrierHtml } from './calendrier.js';
 import { REMPLACEMENTS, REMPLACEMENT_DEFAUT, remplacementDe, definirRemplacement, meilleursChoix, DICO_ATTRIBUTS, attributDe, caracteristiques, definirCaracteristique, retirerCaracteristique } from './choix.js';
 import { vuePlus, afficherPhoto, allerASection, nouveauRecu, ouvrirReleve, ouvrirDetailRecu } from './plus.js';
@@ -1888,14 +1889,25 @@ function suggerer(txt) {
   if (!zone || q.length < 2) { masquerSuggestions(); return []; }
   const e = S.get();
   const src = sourcesRattachement();
-  const achats = (id) => e.liste.filter((l) => l.articleId === id).length + (e.achats?.filter((x) => x.articleId === id).length || 0);
+  // v176 — habitude : lignes sur la liste et achats, les récents pesant plus (recherche-floue.js)
+  const auj = jourQuebec();
+  const achats = (id) => poidsHabitude(id, e.liste, e.achats, auj);
   const pertFiche = (a) => {
     const pn = pertinenceNoms(a, tapeNom);
     if (pn) return pn;
     return P.variantesActives(a).some((v) => sansAccents(`${v.marque || ''} ${v.nom || ''}`).includes(q)) || sansAccents(a.marque || '').includes(q) ? 0.5 : 0;
   };
-  const rangees = construireArbre(e.articles, tapeNom, { famille: (a) => familleDe(a), referentiel: src?.generiques || {},
-    alternatifs: src?.alternatifs || {}, pertinenceFiche: pertFiche, poids: (a) => achats(a.id), max: 14 });
+  const optionsArbre = { famille: (a) => familleDe(a), referentiel: src?.generiques || {},
+    alternatifs: src?.alternatifs || {}, pertinenceFiche: pertFiche, poids: (a) => achats(a.id), max: 14 };
+  let rangees = construireArbre(e.articles, tapeNom, optionsArbre);
+  // v176 — rien d'exact : recherche « proche » (une faute de frappe, mots dans le désordre), à partir de 4 lettres
+  let proche = false;
+  if (!rangees.length && q.length >= 4) {
+    const pertProche = (a) => pertinenceNomsApprox(a, tapeNom)
+      || ([...marquesArticle(a), ...P.variantesActives(a).map((v) => `${v.marque || ''} ${v.nom || ''}`)].some((m) => pertinenceApprox(m, tapeNom)) ? 0.5 : 0);
+    rangees = construireArbre(e.articles, tapeNom, { ...optionsArbre, approx: true, pertinenceFiche: pertProche });
+    proche = rangees.length > 0;
+  }
   const quantite = () => { const r = txt.match(/^(\d+(?:[.,]\d+)?)/); return r ? Number(r[1].replace(',', '.')) : 1; };
   // Prix d'une rangée : le moins cher connu (au kg / L, rabais inclus) parmi ses fiches
   const prixRangee = (r) => {
@@ -1904,7 +1916,7 @@ function suggerer(txt) {
     return offres.filter((m) => m.uniteRef === unite).sort((x, y) => x.pu - y.pu)[0] || null;
   };
   const exact = e.articles.some((a) => sansAccents(a.nom) === q) || rangees.some((r) => sansAccents(r.nom) === q);
-  zone.innerHTML = (rangees.length ? '<div class="rb-titre"><span>Dans ta base</span><span>derniers prix connus</span></div>' : '')
+  zone.innerHTML = (rangees.length ? `<div class="rb-titre"><span>${proche ? 'Résultats proches dans ta base' : 'Dans ta base'}</span><span>derniers prix connus</span></div>` : '')
     + rangees.map((r, i) => {
       const m = prixRangee(r);
       const n = r.articles.length;

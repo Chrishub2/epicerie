@@ -1,7 +1,7 @@
 // =====================================================================
 // Noms des produits : singulier automatique et noms alternatifs (FR / EN).
 // Décidé avec Chris le 2026-11-20 (maquette fiche produit v77-v79).
-// Module PUR, sans dépendance : utilisable par l'app, la console et les tests.
+// Module PUR : utilisable par l'app, la console et les tests. Seule dépendance : recherche-floue.js (pur aussi, v176).
 //
 // Champs lus sur une fiche (tous facultatifs sauf `nom`) :
 //   nom        nom générique français (un seul)       ex. « Pomme »
@@ -9,6 +9,8 @@
 //   nomsAlt    noms alternatifs français (plusieurs)   ex. ["patate"] pour Pomme de terre
 //   nomsAltEn  noms alternatifs anglais (plusieurs)
 // =====================================================================
+
+import { pertinenceApprox } from './recherche-floue.js';
 
 export const sansAccents = (s) => String(s || '').toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae')
   .normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
@@ -101,6 +103,11 @@ export function pertinenceNoms(a, texte) {
     }
   }
   return p;
+}
+
+/** v176 — Pertinence « proche » d'une fiche (faute de frappe, mots dans le désordre) : la meilleure de tous ses noms. */
+export function pertinenceNomsApprox(a, texte) {
+  return Math.max(0, ...nomsArticle(a).map((x) => pertinenceApprox(x.t, texte)));
 }
 
 /** Ajoute des noms alternatifs : singulier, sans doublon, jamais le nom générique lui-même. Retourne la nouvelle liste. */

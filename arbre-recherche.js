@@ -10,6 +10,7 @@
 // Module pur : les fonctions qui dépendent de l'app (famille d'une fiche, pertinence d'un nom) sont passées en paramètre.
 // =====================================================================
 import { slugSorte } from './rattacher.js';
+import { pertinenceApprox, bonusHabitude } from './recherche-floue.js';
 
 const sansAcc = (t) => String(t || '').toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
 
@@ -40,7 +41,8 @@ export const nomNiveau2 = (nomGen, libelle) => `${nomGen} ${libelle}`.trim();
  * @param o.referentiel { id: [catégorie, sous-catégorie, générique, attribut, valeurs typiques] }
  * @param o.alternatifs { id: { fr: [], en: [] } }
  * @param o.pertinenceFiche (a, texte) → nombre (0 = ne correspond pas)
- * @param o.poids (a) → nombre (achats, présence sur la liste) pour départager
+ * @param o.poids (a) → nombre (achats, présence sur la liste) : l'habitude fait monter d'un cran au plus (bonusHabitude)
+ * @param o.approx vrai = recherche « proche » (faute de frappe, mots dans le désordre) : à utiliser quand l'exacte ne trouve rien
  * @param o.max nombre maximum de rangées
  * @returns [{ niveau: 1|2|3, nom, g, s, articles: [fiches dessous], article?: fiche (niveau 3), generiqueId?: fiche générique existante }]
  */
@@ -67,12 +69,17 @@ export function construireArbre(articles, texte, o) {
     parSorte.get(s).push(a);
   }
 
+  // Recherche proche (v176) : même arbre, mais la pertinence d'un nom tolère une faute et l'ordre des mots
+  const pt = o.approx ? (nom) => pertinenceApprox(nom, q) : (nom) => pertinenceTexte(nom, q);
   const pertGen = (g) => {
     const r = ref[g];
-    return Math.max(pertinenceTexte(r[2], q), ...[...(alt[g]?.fr || []), ...(alt[g]?.en || [])].map((n) => pertinenceTexte(n, q) && 1.5));
+    return Math.max(pt(r[2]), ...[...(alt[g]?.fr || []), ...(alt[g]?.en || [])].map((n) => pt(n) && (o.approx ? 0.5 : 1.5)));
   };
   const pertFiche = (a) => o.pertinenceFiche(a, texte) || 0;
-  const tri = (x, y) => y.p - x.p || y.w - x.w || x.nom.localeCompare(y.nom, 'fr');
+  // v176 : l'habitude s'ajoute à la pertinence (un cran au plus), puis départage ; l'ordre alphabétique en dernier
+  const note = (x) => x.p + bonusHabitude(x.w);
+  const tri = (x, y) => note(y) - note(x) || y.w - x.w || x.nom.localeCompare(y.nom, 'fr');
+  const poidsGen = (g, s) => { const f = ficheGen(g, s); return f ? poids(f) : 0; };   // générique choisi tel quel
 
   const blocs = [];
   for (const [g, parSorte] of parGen) {
@@ -82,21 +89,23 @@ export function construireArbre(articles, texte, o) {
     let meilleure = pg;
     for (const [s, liste] of parSorte) {
       const libelle = libelleSorte(s, ref[g]);
-      const ps = s ? pertinenceTexte(nomNiveau2(nomGen, libelle), q) || pertinenceTexte(libelle, q) : 0;
+      const ps = s ? pt(nomNiveau2(nomGen, libelle)) || pt(libelle) : 0;
       // Générique ou sorte touché : toutes ses fiches ; sinon, seulement les fiches qui correspondent
       const gardees = liste.map((a) => ({ a, p: pertFiche(a), w: poids(a), nom: a.nom }))
         .filter((x) => pg || ps || x.p > 0).sort(tri);
       if (!gardees.length) continue;
       const p = Math.max(ps, ...gardees.map((x) => x.p));
       meilleure = Math.max(meilleure, p);
-      sortes.push({ s, libelle, p, w: gardees.reduce((t, x) => t + x.w, 0), nom: libelle, fiches: gardees.map((x) => x.a) });
+      sortes.push({ s, libelle, p, w: gardees.reduce((t, x) => t + x.w, 0) + (s ? poidsGen(g, s) : 0), nom: libelle, fiches: gardees.map((x) => x.a) });
     }
     if (!sortes.length) continue;
     sortes.sort((x, y) => (x.s === null) - (y.s === null) || tri(x, y));
-    blocs.push({ g, nomGen, p: meilleure, gen: pg, w: sortes.reduce((t, x) => t + x.w, 0), nom: nomGen, sortes });
+    blocs.push({ g, nomGen, p: meilleure, gen: pg, w: sortes.reduce((t, x) => t + x.w, 0) + poidsGen(g, null), nom: nomGen, sortes });
   }
-  // Le générique dont le NOM correspond passe devant ceux qui ne sont là que par une de leurs fiches
-  blocs.sort((x, y) => y.gen - x.gen || tri(x, y));
+  // Le générique dont le NOM correspond passe devant ceux qui ne sont là que par une de leurs fiches ;
+  // un générique habituel monte d'un cran au plus (v176)
+  const noteGen = (x) => x.gen + bonusHabitude(x.w);
+  blocs.sort((x, y) => noteGen(y) - noteGen(x) || tri(x, y));
 
   const rangees = [];
   for (const b of blocs) {
