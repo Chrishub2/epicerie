@@ -1,14 +1,17 @@
 // =====================================================================
-// Écran « Suivi » (v180, lot 6) : économies, rabais de la semaine sur la liste, rachats à prévoir,
+// Écran « Suivi » (v180, lot 6 ; v190 : points de fidélité et rabais à venir) : économies, rabais de la semaine sur la liste, rachats à prévoir,
 // fraîcheur des prix par magasin, contrôle de 5 prix par semaine, prix qui ont bougé.
 // Les calculs sont dans suivi.js (pur, testé) ; ici, seulement l'affichage.
 // =====================================================================
 import * as S from './store.js';
-import { $$, esc, argent, nomBanniere, puce, offresArticle, toast } from './ui.js';
+import { $$, esc, argent, nomBanniere, puce, offresArticle, toast, banniereActive } from './ui.js';
 import { jourQuebec } from './couverture-circulaires.js';
 import { estRabaisPrix } from './rabais.js';
 import { aRacheter } from './plan.js';
 import { formatLisible } from './normalise.js';
+import { MIN_RABAIS, rabaisAVenir, textesCycle } from './cycles.js';
+import { bilanPoints } from './points.js';
+import { PROGRAMMES, BANNIERES_MAGASIN } from './demo-data.js';
 import { FRAICHEUR_MAX_JOURS, CIBLE_CONTROLE, CONTROLE_PAR_SEMAINE, fraicheurBannieres, controleSemaine, bilanControles, economiesParMois, prixQuiOntBouge } from './suivi.js';
 
 const jourCourt = (iso) => new Date(`${iso}T12:00`).toLocaleDateString('fr-CA', { day: 'numeric', month: 'short' });
@@ -51,6 +54,42 @@ function htmlRabaisListe(e) {
       <span style="text-align:right"><b>${esc(typeof o.offre === 'number' ? argent(o.offre) : String(o.offre ?? ''))}</b>${o.economie > 0.004 ? `<div class="plan-vert" style="font-size:12px">−${argent(o.economie)}</div>` : ''}</span></div>`).join('')}
     ${lignes.length > 15 ? `<p class="doux">… et ${lignes.length - 15} autre${lignes.length - 15 > 1 ? 's' : ''}.</p>` : ''}
     <p class="doux">Le meilleur rabais en cours pour chaque article, tous magasins confondus. L'onglet Comparer dit où aller.</p>`);
+}
+
+/** v190 — Rabais annoncés (fait) ou probables (hypothèse avec n) dans les 14 jours, magasins suivis, produits sans rabais en cours. */
+function htmlRabaisAVenir(e, auj) {
+  const suivis = new Set(BANNIERES_MAGASIN.filter((b) => banniereActive(b)));
+  const surListe = new Set(e.liste.filter((l) => !l.coche).map((l) => l.articleId));
+  const rs = rabaisAVenir(e.articles, e.prix, auj, { horizon: 14, bannieres: suivis })
+    .sort((x, y) => surListe.has(y.articleId) - surListe.has(x.articleId) || x.repere.date.localeCompare(y.repere.date));
+  if (!rs.length) return carte('🔮 Rabais à venir', `<p class="doux">Rien d'annoncé ni de probable dans les 14 prochains jours. Il faut au moins ${MIN_RABAIS} rabais observés d'un produit dans un même magasin pour estimer son cycle.</p>`);
+  return carte('🔮 Rabais à venir', `${rs.slice(0, 15).map((x) => {
+    const c = x.cycles.find((k) => k.banniere === x.repere.banniere), t = textesCycle(c);
+    const j = Math.round((Date.parse(`${x.repere.date}T12:00:00Z`) - Date.parse(`${auj}T12:00:00Z`)) / 864e5);
+    return `<div class="rang" style="padding:6px 0;border-bottom:1px solid var(--ligne)"><span class="grandir" style="min-width:0"><b>${esc(x.nom)}</b>${surListe.has(x.articleId) ? ' <span class="pastille">sur ta liste</span>' : ''}
+      <div class="doux">${puce(x.repere.banniere)}${esc(nomBanniere(x.repere.banniere))} · ${esc(t.rythme)} · ${esc(t.preuve)}</div></span>
+      <span class="pastille ${x.repere.type === 'annonce' ? 'vert' : ''}">${x.repere.type === 'annonce' ? 'annoncé' : 'probable'} ${j <= 0 ? 'ces jours-ci' : `le ${esc(jourCourt(x.repere.date))}`}</span></div>`;
+  }).join('')}${rs.length > 15 ? `<p class="doux">… et ${rs.length - 15} autre${rs.length - 15 > 1 ? 's' : ''}.</p>` : ''}
+    <p class="doux">« Annoncé » = déjà dans une circulaire lue. « Probable » = hypothèse tirée des rabais passés, pas une certitude ; une circulaire non lue allonge l'écart mesuré. Le détail est dans la fiche de chaque produit (Historique des prix).</p>`);
+}
+
+/** v190 — Points de fidélité d'après les reçus : par carte et par magasin, achats, points gagnés et argent payé en points. */
+function htmlPoints(e) {
+  const b = bilanPoints(e.recus, e.cartes);
+  if (!b.lignes.length) return carte('💳 Points de fidélité', '<p class="doux">Aucun reçu avec un programme de fidélité imprimé pour l\'instant. Les points viennent de tes reçus (Plus → Mes reçus).</p>');
+  const pts = (n) => (n ? n.toLocaleString('fr-CA') : '—');
+  const parProg = b.programmes.map((p) => {
+    const lignes = b.lignes.filter((l) => l.programme === p.programme);
+    return `<p style="margin:8px 0 4px"><b>${esc(PROGRAMMES[p.programme] || p.programme)}</b>${p.carteId ? '' : ' <span class="doux">· carte pas encore dans l\'app</span>'}</p>
+    <div class="tableau-wrap"><table class="comp"><tr class="doux"><td>Magasin</td><td>Reçus</td><td>Achats</td><td>Points gagnés</td><td>Payé en points</td></tr>
+    ${lignes.map((l) => `<tr><td>${puce(l.banniere)}${esc(nomBanniere(l.banniere))}</td><td>${l.nRecus}</td><td>${argent(l.achats)}</td><td>${pts(l.pointsGagnes)}</td>
+      <td>${l.argentEchange > 0.004 ? `<b class="plan-vert">−${argent(l.argentEchange)}</b> <span class="doux">(${pts(l.pointsEchanges)} pts)</span>` : l.pointsEchanges ? `${pts(l.pointsEchanges)} pts` : '—'}</td></tr>`).join('')}</table></div>
+    <p class="doux" style="margin:4px 0 0">${[p.solde ? `Solde imprimé : ${pts(p.solde.solde)} points au ${esc(jourCourt(p.solde.date))}` : '',
+      p.valeurPoint ? `valeur constatée : 1 000 points = ${argent(p.valeurPoint * 1000)}` : 'valeur du point pas encore constatée (aucun échange lu)'].filter(Boolean).join(' · ')}</p>`;
+  }).join('');
+  return carte('💳 Points de fidélité', `<p style="margin:0 0 4px">Payé avec tes points : <b class="plan-vert" style="font-size:20px">${b.argentEchange > 0.004 ? `−${argent(b.argentEchange)}` : '0,00 $'}</b>
+    <span class="doux">d'après tes reçus${b.depuis ? `, du ${esc(jourCourt(b.depuis))} au ${esc(jourCourt(b.jusqua))}` : ''}</span></p>${parProg}
+    <p class="doux">Compté à part des économies ci-dessus. Seulement ce qui est imprimé sur tes reçus : le montant en dollars de chaque échange, jamais une valeur supposée du point. « Points gagnés » dépend de ce que le reçu affiche.</p>`);
 }
 
 function htmlRachats(e, auj) {
@@ -120,7 +159,7 @@ function htmlBouge(e, auj) {
 export function vueSuivi(v, entete, brancher) {
   const e = S.get();
   const auj = jourQuebec();
-  v.innerHTML = entete + htmlEconomies(e, auj) + htmlRabaisListe(e) + htmlRachats(e, auj) + htmlFraicheur(e, auj) + htmlControle(e, auj) + htmlBouge(e, auj);
+  v.innerHTML = entete + htmlEconomies(e, auj) + htmlPoints(e) + htmlRabaisListe(e) + htmlRabaisAVenir(e, auj) + htmlRachats(e, auj) + htmlFraicheur(e, auj) + htmlControle(e, auj) + htmlBouge(e, auj);
   brancher(v);
   $$('[data-ctl]', v).forEach((b) => b.onclick = () => {
     const p = S.get().prix.find((x) => x.id === b.dataset.ctl);

@@ -21,6 +21,7 @@ import { vuePlus, afficherPhoto, allerASection, nouveauRecu, ouvrirReleve, ouvri
 import { vueComparaison, tableauOffres, nomCle, coutPour, cleOffre, optimiser, besoinDe } from './comparer.js';
 import { resumePlan, aRacheter, nombreEmballages } from './plan.js';
 import { lignesAchat, derniereVisite, bilanVisite, economiesMois } from './bilan.js';
+import { rabaisAVenir, texteRepere } from './cycles.js';
 import { ouvrirLiaison, actualiserArticle, actualiserTout, afficherHistorique } from './epiceries.js';
 import * as RB from './recherche-bannieres.js';
 import { lirePrixPhoto, brancherIA } from './ocr.js';
@@ -897,13 +898,17 @@ document.addEventListener('pointerdown', (ev) => { if (bulleProduit && !ev.targe
 
 const SVG_ETIQ = '<svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8.6V2.2a.7.7 0 0 1 .7-.7h6.4l6 6a1 1 0 0 1 0 1.4l-5.2 5.2a1 1 0 0 1-1.4 0z" fill="currentColor"/><circle cx="5" cy="5" r="1.4" fill="#d7f7e4"/></svg>';
 const SVG_RAPPEL = '<svg class="p-rappel" viewBox="0 0 18 16" role="img" aria-label="Rappel ou avis sur ce produit"><path d="M9 1 17 15H1z" fill="#ffd54f" stroke="#8a5a00" stroke-width="1.2" stroke-linejoin="round"/><path d="M9 6v4" stroke="#412402" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="12.4" r=".9" fill="#412402"/></svg>';
+// v190 : repère « rabais à venir » sur la photo — étiquette pleine = rabais annoncé (fait), pointillée = rabais probable (hypothèse)
+const svgCycle = (rp) => `<svg class="p-cycle" viewBox="0 0 16 16" role="img" aria-label="${esc(texteRepere(rp, nomBanniere))}"><title>${esc(texteRepere(rp, nomBanniere))}</title><path d="M1.5 8.6V2.2a.7.7 0 0 1 .7-.7h6.4l6 6a1 1 0 0 1 0 1.4l-5.2 5.2a1 1 0 0 1-1.4 0z" ${
+  rp.type === 'annonce' ? 'fill="#0b7a43" stroke="#fff" stroke-width="1"' : 'fill="#fff" stroke="#0b7a43" stroke-width="1.4" stroke-dasharray="2 1.6"'}/><circle cx="5" cy="5" r="1.3" fill="${rp.type === 'annonce' ? '#fff' : '#0b7a43'}"/></svg>`;
+let reperesListe = new Map();   // articleId → repère, recalculé à chaque rendu de la liste
 
-function htmlRangee(r, cols, seule) {
+function htmlRangee(r, cols, seule, repere = null) {
   const { l, a } = r;
   const u = r.offre?.uniteRef || a.uniteRef;
   const sous = [formatLisible(a.format), a.marque].filter(Boolean);
   let h = `<tr class="pl ${l.indisponible ? 'indisponible' : ''}" data-l="${l.id}"><td class="pc"><div class="p-art">
-    <div class="p-photo" data-fiche="${a.id}">${photoListe(a) ? `<img src="${esc(photoListe(a))}" alt="">` : PHOTO_VIDE}${a.rappel ? SVG_RAPPEL : ''}${panierQuiTourne(a)}<span class="p-qte">${l.quantite}</span></div>
+    <div class="p-photo" data-fiche="${a.id}">${photoListe(a) ? `<img src="${esc(photoListe(a))}" alt="">` : PHOTO_VIDE}${a.rappel ? SVG_RAPPEL : ''}${repere ? svgCycle(repere) : ''}${panierQuiTourne(a)}<span class="p-qte">${l.quantite}</span></div>
     <div class="p-txt" data-fiche="${a.id}"><div class="p-nom">${esc(a.nom)}${a.local ? ' <span title="Produit local (Québec)">🍁</span>' : ''}</div>${
       sous.length ? `<div class="p-sous">${esc(sous.join(' · '))}</div>` : ''}</div>
     <div class="p-pm"><button data-q="1" aria-label="Un de plus">+</button><button data-q="-1" aria-label="Un de moins">−</button></div></div></td>`;
@@ -951,7 +956,7 @@ function etatRecord(r) {
   return { top: false, texte: `Record : ${libelleUnitaire(rec.pu, rec.uniteRef).split(' · ')[0].replace('$/unité', '$/u')} · ${nomBanniere(rec.banniere)}${mois ? `, ${mois}` : ''}` };
 }
 
-function htmlRangeeListe(r, { groupe, rec }) {
+function htmlRangeeListe(r, { groupe, rec, repere = null }) {
   const { l, a, offre: o } = r;
   const sous = [formatLisible(o?.format || a.format), a.marque].filter(Boolean);
   const etiquette = o ? (texteOffre(o.offre) || (o.prixArticle != null ? argent(o.prixArticle) : '')) : '';
@@ -961,6 +966,7 @@ function htmlRangeeListe(r, { groupe, rec }) {
   else if (rec) ch.push(['rec', rec.texte]);
   if (l.indisponible) ch.push(['no', '🚫 Pas disponible']);
   if (a.rappel) ch.push(['al', '⚠️ Rappel ou avis']);
+  if (repere) ch.push([repere.type === 'annonce' ? 'ok' : 'no', `🏷 ${texteRepere(repere, nomBanniere)}`]);
   if (o?.economie) {
     const j = joursRestants(o.fin);
     ch.push([j != null && j <= 1 ? 'ur' : 'ok', `−${argent(o.economie)}${o.fin ? ` · ${libelleFin(o.fin)}` : ''}`]);
@@ -1309,6 +1315,8 @@ function vueListe(v) {
   const toutes = lignes.map(({ l, a }) => rangeeListe(l, a, cols));
   // Préparation : ce qui reste à acheter (les articles déjà « dans le panier » sont dans le mode épicerie)
   const rangees = toutes.filter((r) => !r.l.coche);
+  // v190 : rabais annoncé ou probable dans les 10 jours, pour les articles sans rabais en cours (magasins suivis seulement)
+  reperesListe = new Map(rabaisAVenir(rangees.map((r) => r.a), e.prix, jourQuebec(), { horizon: 10, bannieres: new Set(cols) }).map((x) => [x.articleId, x.repere]));
 
   // Totaux : par bannière (au-dessus du logo), économies (dessous) et total de l'épicerie (en-tête)
   const tot = {}, eco = {};
@@ -1386,7 +1394,8 @@ function vueListe(v) {
   const recs = seule ? new Map(rangees.map((r) => [r.l.id, etatRecord(r)])) : null;
   const coutDe = (r) => (r.offre && !r.l.indisponible ? coutPour(r.l, r.a, cleOffre(r.offre)) || 0 : 0);
   const sousTotal = (rs) => { const t = rs.reduce((s, r) => s + coutDe(r), 0); return seule && t ? `<span class="pr-st">${argent(t)}</span>` : ''; };
-  const rangeeHtml = (r) => (seule ? htmlRangeeListe(r, { groupe, rec: recs.get(r.l.id) }) : htmlRangee(r, cols, seule));
+  const reperes = reperesListe;
+  const rangeeHtml = (r) => (seule ? htmlRangeeListe(r, { groupe, rec: recs.get(r.l.id), repere: reperes.get(r.a.id) }) : htmlRangee(r, cols, seule, reperes.get(r.a.id)));
   if (seule) {
     const ecoTot = Object.values(eco).reduce((s, x) => s + x, 0);
     h += htmlBilanListe(rangees, { total, ecoTot, recs });
@@ -1513,13 +1522,14 @@ function htmlArtPC(r) {
   const etiquette = o ? (texteOffre(o.offre) || (o.prixArticle != null ? argent(o.prixArticle) : '')) : '';
   return `<div class="pcn-art ${l.indisponible ? 'indisponible' : ''}" data-l="${l.id}">
     <input type="checkbox" class="pcn-case" aria-label="Dans le panier" title="Dans le panier">
-    <div class="p-photo" data-fiche="${a.id}">${photoListe(a) ? `<img src="${esc(photoListe(a))}" alt="">` : PHOTO_VIDE}${a.rappel ? SVG_RAPPEL : ''}${panierQuiTourne(a)}<span class="p-qte">${l.quantite}</span></div>
+    <div class="p-photo" data-fiche="${a.id}">${photoListe(a) ? `<img src="${esc(photoListe(a))}" alt="">` : PHOTO_VIDE}${a.rappel ? SVG_RAPPEL : ''}${reperesListe.get(a.id) ? svgCycle(reperesListe.get(a.id)) : ''}${panierQuiTourne(a)}<span class="p-qte">${l.quantite}</span></div>
     <div class="pcn-tx" data-fiche="${a.id}">
       <div class="ls-nom">${esc(a.nom)}${a.local ? ' <span title="Produit local (Québec)">🍁</span>' : ''}</div>
       ${sous.length ? `<div class="ls-sous">${esc(sous.join(' · '))}</div>` : ''}
       <div class="ls-prix">${o ? `${logo(o.banniere)}<b class="ls-pp ${estRabais(o) ? 'promo' : ''}">${esc(etiquette) || '?'}</b>${
         o.economie && o.prixRegulier ? `<s>${argent(o.prixRegulier)}</s>` : ''}${o.pu != null ? `<span class="ls-pu">${puCourt(o.pu, o.uniteRef)}</span>` : ''}`
         : `<span class="ls-pu">${l.indisponible ? '🚫 Pas disponible' : 'Prix inconnu'}</span>`}</div>
+      ${reperesListe.get(a.id) ? `<div class="ls-ch"><span class="lch ${reperesListe.get(a.id).type === 'annonce' ? 'ok' : 'no'}">🏷 ${esc(texteRepere(reperesListe.get(a.id), nomBanniere))}</span></div>` : ''}
     </div>
     <div class="ls-pm pcn-pm"><button data-q="-1" aria-label="Un de moins">−</button><button data-q="1" aria-label="Un de plus">+</button></div>
   </div>`;

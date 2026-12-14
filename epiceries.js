@@ -10,6 +10,8 @@ import { $, $$, esc, argent, ouvrirModale, fermerModale, toast, nomBanniere, puc
 import { normaliser, analyserFormat, formatLisible } from './normalise.js';
 import { remplacerPrixLus } from './envoi.js';
 import { changementsPrix, relevesTries, releveDePrix } from './historique-prix.js';
+import { MIN_RABAIS, rabaisDeLArticle, cyclesParBanniere, textesCycle } from './cycles.js';
+import { jourQuebec } from './couverture-circulaires.js';
 
 const API = 'https://epiceries.ca/api';
 export const MAGASINS_EC = { maxi: 'maxi', iga: 'iga', superc: 'super_c', metro: 'metro', provigo: 'provigo', walmart: 'walmart' };
@@ -297,10 +299,20 @@ export function ouvrirLiaison(articleId, apres, opts = {}) {
 // ---------------------------------------------------------------------
 const COULEURS = { iga: '#d6001c', super_c: '#f08c00', metro: '#1c5fd6', maxi: '#c9a800', costco: '#005daa', jean_coutu: '#6a3fb5', provigo: '#e2231a', walmart: '#0071ce' };
 
+/** v190 — Cycle de rabais magasin par magasin (hypothèse avec n, jamais avant 3 rabais observés). */
+function htmlCycles(cycles) {
+  if (!cycles.length) return `<p class="doux" style="margin-top:10px"><b>Cycle de rabais :</b> pas encore. Il faut au moins ${MIN_RABAIS} rabais observés dans un même magasin.</p>`;
+  return `<p style="margin:10px 0 2px"><b>Cycle de rabais</b></p>${cycles.map((c) => { const t = textesCycle(c);
+    return `<div style="padding:4px 0;border-bottom:1px solid var(--ligne)">${puce(c.banniere)}<b>${esc(nomBanniere(c.banniere))}</b> : ${esc(t.rythme)} · ${
+      c.enCours || c.annonce ? `<span class="pastille vert">${esc(t.etat)}</span>` : esc(t.etat)}<div class="doux">${esc(t.preuve)}</div></div>`; }).join('')}
+    <p class="doux">Hypothèse tirée des rabais déjà vus, pas une certitude. Une circulaire qui n'a pas été lue allonge l'écart mesuré.</p>`;
+}
+
 export async function afficherHistorique(article, zone) {
   zone.innerHTML = '<p class="doux">Chargement de l\'historique…</p>';
   const points = [];
   const releves = [];   // v179 : relevés datés (tableau, hausses, changements de format)
+  const rabaisVus = rabaisDeLArticle(S.get().prix, article.id);   // v190 : rabais observés (cycle), complétés par épiceries.ca plus bas
   const texteOffre = (o) => (typeof o === 'number' ? argent(o) : String(o ?? ''));
   // Relevés gardés dans l'app (photo, saisie, reçus)
   for (const p of S.get().prix.filter((x) => x.articleId === article.id && x.observeLe && x.source !== 'epiceries_ca' && x.source !== 'demo')) {
@@ -319,6 +331,7 @@ export async function afficherHistorique(article, zone) {
         let pu = normaliser(p.price, p.size || lien.size || article.format, article.uniteRef).prixUnitaire;
         if (pu == null) { const u = puDepuisEC(p.unitPrice); if (u && u.unite === article.uniteRef) pu = u.pu; }
         if (pu != null) points.push({ ban, t: p.timestamp * 1000, pu, rabais: p.discounted, src: 'epiceries_ca', lien: lien.id });
+        if (p.discounted) { const d = new Date(p.timestamp * 1000).toISOString().slice(0, 10); rabaisVus.push({ banniere: ban, debut: d, fin: new Date(p.timestamp * 1000 + 6 * 864e5).toISOString().slice(0, 10) }); }
         if (pu != null) {
           releves.push({ date: new Date(p.timestamp * 1000).toISOString().slice(0, 10), banniere: ban, cle: `${ban}|${lien.id}|enligne`, pu, rabais: !!p.discounted,
             regulierPu: null, format: p.size || lien.size || article.format || null, aff: texteOffre(p.price), source: 'epiceries_ca' });
@@ -327,6 +340,7 @@ export async function afficherHistorique(article, zone) {
     } catch { /* ignoré */ }
     await pause(PAUSE_MS);
   }
+  const cycles = cyclesParBanniere(rabaisVus, jourQuebec());
   if (!points.length) {
     zone.innerHTML = `<p class="doux">Pas encore d'historique. ${article.liens?.length ? '' : 'Lie ce produit à épiceries.ca (bouton « Trouver les vrais prix ») pour voir des mois d\'historique, ou ajoute des prix vus en magasin.'}</p>`;
     return;
@@ -386,6 +400,7 @@ export async function afficherHistorique(article, zone) {
     <div class="doux" style="margin:2px 0 6px">${Object.keys(parBan).map((b) => `<span style="color:${COULEURS[b] || '#888'}">■</span> ${esc(nomBanniere(b))}`).join(' · ')} · points = rabais</div>
     <table class="comp"><tr class="doux"><td>${unite}</td><td>Actuel</td><td>Min</td><td>Max</td><td></td></tr>${lignes}</table>
     <p class="doux">Source : épiceries.ca et tes relevés. « Prix plancher » = le plus bas observé (au moins 3 relevés) — un indice, pas une garantie.</p>
+    ${htmlCycles(cycles)}
     ${htmlChangements(changementsPrix(releves), unite, f)}
     ${htmlReleves(relevesTries(releves), unite, f)}`;
 }
