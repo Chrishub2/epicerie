@@ -387,6 +387,52 @@ export function offreLigne(l, mode) {
 }
 
 // ---------------------------------------------------------------------
+// v177 — Prix régulier tiré du reçu, et verdict du reçu en dollars (demande de Chris, 13 déc. 2026)
+// ---------------------------------------------------------------------
+/**
+ * Prix RÉGULIER d'un article d'après la ligne du reçu : ce qui a été payé + le rabais de la ligne, ÷ la quantité.
+ * null sans rabais, pour un produit pesé (son prix est au kg), ou si on ne sait pas de quel côté le rabais est compté.
+ */
+export function prixRegulierLigne(l, mode) {
+  const rabais = num(l?.rabais);
+  if (!(rabais > 0) || !mode || estPese(l)) return null;
+  const net = montantNet(l, mode);
+  if (!(net > 0)) return null;
+  return Math.round(((net + rabais) / (num(l.quantite) || 1)) * 100) / 100;
+}
+
+/** Écart en dollars d'une ligne comparée : (payé − prévu) × quantité (ou × poids pour un prix au kg). 0 sans comparaison. */
+export function ecartVerdict(l) {
+  const vd = l?.verdict;
+  if (vd?.paye == null || vd.attendu == null) return 0;
+  const p = pesee(l);
+  const qte = vd.unite === '/kg' && p ? (p.unite === 'lb' ? p.qte * 0.45359237 : p.qte) : (num(l.quantite) || 1);
+  return Math.round((vd.paye - vd.attendu) * qte * 100) / 100;
+}
+
+/**
+ * Verdict du reçu, ligne par ligne, en dollars : payé juste, trop payé, ou moins cher que prévu.
+ * Seules les lignes reliées avec certitude comptent ; les autres sont « à vérifier ». « Hors produits » est ignoré.
+ * rabaisCaisse = total des rabais imprimés sur les lignes de produits (ce que le magasin dit t'avoir fait économiser).
+ */
+export function bilanVerdicts(lignes = []) {
+  const b = { juste: 0, trop: 0, tropTotal: 0, moins: 0, moinsTotal: 0, sans: 0, aVerifier: 0, rabaisCaisse: 0 };
+  for (const l of lignes) {
+    const et = etatLigne(l);
+    if (et === 'hors') continue;
+    b.rabaisCaisse += num(l.rabais);
+    if (et === 'verifier' || et === 'aucun') { b.aVerifier++; continue; }
+    const st = l.verdict?.statut;
+    if (st === 'ok') b.juste++;
+    else if (st === 'plus') { b.trop++; b.tropTotal += ecartVerdict(l); }
+    else if (st === 'moins') { b.moins++; b.moinsTotal -= ecartVerdict(l); }
+    else b.sans++;
+  }
+  for (const k of ['tropTotal', 'moinsTotal', 'rabaisCaisse']) b[k] = Math.round(b[k] * 100) / 100;
+  return b;
+}
+
+// ---------------------------------------------------------------------
 // v172 — Ligne du reçu → article de TA LISTE, puis fiche (demande de Chris, 25 nov. 2026)
 // ---------------------------------------------------------------------
 /**

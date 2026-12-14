@@ -53,7 +53,7 @@ export function htmlNotesLigne(etat, r, l) {
 }
 
 import { modeRabais, prixParArticle, offreLigne, estPese, pesee, nbArticles, cibleLignes, natureLigne, consignes, reporterAssociations, etatLigne,
-  texteFiche, indexBase, achatsDuProduit, resumeAchats, soustrait, scoresAssociation, decisionAssociation, listeDuRecu, articleListeDeLigne } from './lignes-recu.js';
+  texteFiche, indexBase, achatsDuProduit, resumeAchats, soustrait, scoresAssociation, decisionAssociation, listeDuRecu, articleListeDeLigne, prixRegulierLigne, ecartVerdict, bilanVerdicts } from './lignes-recu.js';
 
 const TOLERANCE = 0.02; // $ : en deçà, c'est le bon prix
 
@@ -581,7 +581,9 @@ export async function appliquerRecu(recuId, etat = () => {}, opts = {}) {
           x.prix.push({ id, articleId: ar.id, varianteId: va?.id, banniere: r.banniere, magasinId: mag?.id, offre, format: va?.format || ar.format,
             type: l.rabais ? 'circulaire' : 'regulier', fin: null, source: 'recu', recuId, observeLe: date,
             // v149 (audit D6) : prix payé pour 1 article en nombre (pas pour un prix au kg), comme les autres sources
-            ...(/^\d+,\d{2} \$$/.test(offre) ? { prixNum: Number(offre.slice(0, -2).replace(',', '.')) } : {}) });
+            ...(/^\d+,\d{2} \$$/.test(offre) ? { prixNum: Number(offre.slice(0, -2).replace(',', '.')) } : {}),
+            // v177 : prix régulier d'après le reçu (payé + rabais). Sert de prix courant quand le rabais est fini (rabais.js)
+            ...(/^\d+,\d{2} \$$/.test(offre) && prixRegulierLigne(l, mode) ? { prixRegulier: prixRegulierLigne(l, mode) } : {}) });
         }
       }
       // Cocher l'article acheté : seulement sans lien choisi (panier : déjà coché ; autre achat : liste intacte)
@@ -800,13 +802,7 @@ function texteForce(src) {
 }
 
 /** Montant de l'écart sur la ligne entière (prix × quantité, ou × poids en kg). */
-function ecartLigne(l) {
-  const vd = l.verdict;
-  if (vd?.paye == null || vd.attendu == null) return 0;
-  const p = pesee(l);
-  const qte = vd.unite === '/kg' && p ? (p.unite === 'lb' ? p.qte * 0.45359237 : p.qte) : (Number(l.quantite) || 1);
-  return Math.round((vd.paye - vd.attendu) * qte * 100) / 100;
-}
+const ecartLigne = ecartVerdict;   // v177 : le calcul est dans lignes-recu.js (testé)
 
 /** Total « à réclamer » d'un reçu : payé plus que le prix affiché de CE magasin, avec preuve forte (même règle que htmlDetail). */
 export function aReclamer(r) {
@@ -819,6 +815,21 @@ export function aReclamer(r) {
     if (forcePreuve(src, r.date) === 'forte') t += ecartLigne(l);
   }
   return Math.round(t * 100) / 100;
+}
+
+/** v177 — Verdict du reçu en une ligne : payé juste, trop payé, moins cher que prévu (en dollars), et ce qui reste à vérifier. */
+export function htmlBilanVerdicts(b) {
+  const n = b.juste + b.trop + b.moins;
+  if (!n && !b.sans && !b.aVerifier) return '';
+  const s = (k) => (k > 1 ? 's' : '');
+  const morceaux = [
+    b.juste ? `<span>✓ ${b.juste} au bon prix</span>` : '',
+    b.trop ? `<span style="color:var(--rouge)">▲ ${b.trop} payé${s(b.trop)} plus cher que prévu : +${argent(b.tropTotal)}</span>` : '',
+    b.moins ? `<span style="color:var(--vert)">▼ ${b.moins} moins cher${s(b.moins)} que prévu : −${argent(b.moinsTotal)}</span>` : '',
+    b.sans ? `<span class="doux">${b.sans} sans prix pour comparer</span>` : '',
+    b.aVerifier ? `<span class="doux">${b.aVerifier} à vérifier</span>` : '',
+  ].filter(Boolean);
+  return `<div class="rc-verdict" style="display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin-top:8px">${morceaux.join('')}</div>`;
 }
 
 export function htmlDetail(r) {
@@ -899,9 +910,10 @@ export function htmlDetail(r) {
       <div class="rc-quand">${quand.map(esc).join(' · ')}</div>
       <div class="rc-chiffres">
         <div><b>${r.total != null ? argent(r.total) : '—'}</b><span>payé</span></div>
-        <div class="vert"><b>${r.economies != null ? argent(r.economies) : '—'}</b><span>économisé</span></div>
+        <div class="vert"><b>${r.economies != null ? argent(r.economies) : bilanVerdicts(L).rabaisCaisse > 0 ? argent(bilanVerdicts(L).rabaisCaisse) : '—'}</b><span>${r.economies == null && bilanVerdicts(L).rabaisCaisse > 0 ? 'économisé (rabais des lignes)' : 'économisé'}</span></div>
         <div class="${totIci > 0 ? 'rouge' : 'vert'}"><b>${argent(totIci)}</b><span>${totIci > 0 ? 'à réclamer (preuve forte)' : 'à réclamer : aucun écart prouvé'}</span></div>
       </div>
+      ${htmlBilanVerdicts(bilanVerdicts(L))}
       ${totIndicatif > 0 ? `<div class="rc-indicatif-tete">🔎 ${argent(totIndicatif)} de plus que le prix indicatif ${deBan} : à vérifier en magasin</div>` : ''}
       ${totAilleurs > 0 ? `<div class="rc-ailleurs-tete">💡 ${argent(totAilleurs)} de moins ailleurs (${esc(bansAilleurs.join(', '))})</div>` : ''}
     </div>

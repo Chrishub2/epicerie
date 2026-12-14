@@ -1705,6 +1705,12 @@ async function valider() {
   if (!brut) return;
   const morceaux = decouperSaisie(brut);
   const seul = morceaux.length === 1 && !trouverArticle(morceaux[0].nom);
+  // v177 — faute de frappe (« spagetti ») : Entrée prend le premier résultat proche affiché, au lieu de créer un
+  // produit au nom mal écrit. « Mon nom tel quel » reste offert dans la liste pour un vrai nouveau produit.
+  const zoneSugg = document.getElementById('suggestions');
+  const proche = seul && zoneSugg && !zoneSugg.classList.contains('cache') && zoneSugg.dataset.proche === '1'
+    && zoneSugg.querySelector('[data-arbre]');
+  if (proche) { proche.click(); return; }
   terminerSaisie();
   if (seul) ajouterTelQuel(brut); else ajouterTexte(brut);
 }
@@ -1936,6 +1942,7 @@ function suggerer(txt) {
       <span class="grandir" style="min-width:0"><span class="une-ligne" style="display:block">Mon nom tel quel : « ${esc(tapeNom.trim())} »</span>
       <span class="doux une-ligne" style="display:block;font-size:12px">l'ajouter dans Prépa, puis chercher chez les bannières</span></span></button>`);
   zone.classList.remove('cache');
+  zone.dataset.proche = proche ? '1' : '';
   $$('[data-arbre]', zone).forEach((b) => b.onclick = () => {
     const r = rangees[Number(b.dataset.arbre)];
     terminerSaisie();
