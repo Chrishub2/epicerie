@@ -19,11 +19,12 @@ export function alertesFiche(d, doublons = [], note = '') {
   else if (nom.length > 60) a.push('nom très long');
   if (/^(de|du|des|d'|le|la|les|l'|un|une|et|ou|au|aux|à)(\s|$)/i.test(nom)) a.push('nom incomplet');
   if (nom.length >= 4 && nom === nom.toUpperCase() && /[A-ZÀ-Ý]/.test(nom)) a.push('nom tout en majuscules');
-  if (!marqueDe(d)) a.push('sans marque');
+  // sansMarque / sansCode : l'administrateur a confirmé qu'il n'y en a pas (viande du boucher, vrac) — plus une alerte.
+  if (!marqueDe(d) && !d?.sansMarque) a.push('sans marque');
   const format = formatDe(d);
   if (!format) a.push('sans format');
   else if (!/\d/.test(format)) a.push('format sans chiffre');
-  if (!codesDe(d).length) a.push('sans code-barres');
+  if (!codesDe(d).length && !d?.sansCode) a.push('sans code-barres');
   if (!d?.imageUrl) a.push('sans image');
   if (!d?.generique) a.push('famille inconnue');
   if ((doublons || []).length) a.push('doublon possible');

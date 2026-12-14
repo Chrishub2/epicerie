@@ -28,6 +28,11 @@
   .champs { display: grid; gap: 5px; min-width: 0; }
   .champs label { display: grid; grid-template-columns: 62px 1fr; gap: 6px; align-items: center; font-size: 12px; color: var(--doux); }
   .champs input { font: inherit; font-size: 14px; padding: 4px 7px; border: 1px solid var(--ligne); border-radius: 6px; width: 100%; min-width: 0; color: var(--texte); }
+  .champs label.avec-x { grid-template-columns: 62px 1fr auto; }
+  .x { padding: 2px 8px; font-size: 13px; color: var(--doux); border-color: transparent; background: transparent; }
+  .x:hover { border-color: var(--ligne); }
+  .ajout { justify-self: start; margin-left: 68px;padding: 1px 8px; font-size: 12px; color: var(--doux); border-style: dashed; }
+  .puce button { font: inherit; padding: 0 0 0 4px; border: 0; background: transparent; color: inherit; cursor: pointer; }
   .meta { font-size: 12.5px; color: var(--doux); overflow-wrap: anywhere; }
   .puces { display: flex; flex-wrap: wrap; gap: 5px; }
   .puce { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--fond-alerte); color: var(--alerte); }
@@ -71,6 +76,11 @@ const $ = (s, c = document) => c.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 let sb = null, propositions = [], approuvees = [], filtre = 'toutes';
 const coches = new Set();
+
+/** Ligne Marque : ✕ la retire pour ce produit (sansMarque, ex. viande du boucher) ; « + Marque » la remet. */
+const ligneMarque = (d) => d.sansMarque
+  ? '<button class="ajout" data-remettre-marque title="Remettre la ligne Marque">+ Marque</button>'
+  : `<label class="avec-x">Marque <input data-champ="marque" value="${esc(d.marque || '')}"><button class="x" data-sans-marque title="Ce produit n'a pas de marque" aria-label="Retirer la marque">✕</button></label>`;
 
 const message = (t) => { $('#message').textContent = t; $('#message').hidden = !t; };
 const etat = (t) => { $('#etat').textContent = t || ''; };
@@ -124,7 +134,7 @@ function rendreApprouvees() {
         ${d.imageUrl ? `<img class="photo" src="${esc(d.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="photo">sans image</div>'}
         <div class="champs">
           <label>Nom <input data-champ="nom" value="${esc(d.nom)}"></label>
-          <label>Marque <input data-champ="marque" value="${esc(d.marque || '')}"></label>
+          ${ligneMarque(d)}
           <label>Format <input data-champ="format" value="${esc(d.format || '')}"></label>
         </div>
       </div>
@@ -151,7 +161,7 @@ function rendre() {
         ${d.imageUrl ? `<img class="photo" src="${esc(d.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="photo">sans image</div>'}
         <div class="champs">
           <label>Nom <input data-champ="nom" value="${esc(d.nom)}"></label>
-          <label>Marque <input data-champ="marque" value="${esc(d.marque || '')}"></label>
+          ${ligneMarque(d)}
           <label>Format <input data-champ="format" value="${esc(d.format || '')}"></label>
         </div>
       </div>
@@ -159,7 +169,10 @@ function rendre() {
         (d.variantes || []).length > 1 ? `${d.variantes.length} produits vendus` : '', (d.liens || []).length ? 'lié à épiceries.ca' : '',
         d.imageSource === 'off' ? 'image : Open Food Facts' : d.imageSource === 'epiceries_ca' ? 'image : épiceries.ca' : ''].filter(Boolean).join(' · ')}</div>
       <div class="puces">${p.genre === 'complement' ? '<span class="puce info">complément d\'une fiche commune</span>' : ''}
-        ${p.alertes.map((a) => `<span class="puce">${esc(a)}</span>`).join('')}
+        ${p.alertes.map((a) => a === 'sans code-barres'
+          ? `<span class="puce">${esc(a)}<button data-sans-code title="Pas de code-barres universel (boucherie, vrac) : un code du magasin reste une référence" aria-label="Confirmer sans code-barres">✕</button></span>`
+          : `<span class="puce">${esc(a)}</span>`).join('')}
+        ${d.sansCode && !codes.length ? '<span class="puce info">sans code universel<button data-remettre-code title="Annuler" aria-label="Annuler">↺</button></span>' : ''}
         ${!p.alertes.length && p.genre !== 'complement' ? '<span class="puce ok">aucune alerte</span>' : ''}</div>
       ${p.genre === 'complement' ? `<div class="meta">Fiche commune : <b>${esc(p.commun?.nom || '?')}</b>. Ajouts : ${p.ajouts.length ? esc(p.ajouts.join(' ; ')) : 'aucun'}.</div>` : ''}
       ${(p.doublons || []).map((x) => `<div class="doublon"><span>Ressemble à : <b>${esc(x.nom)}</b> ${esc([x.marque, x.format].filter(Boolean).join(' · '))}</span>
@@ -176,12 +189,30 @@ function ficheCorrigee(carte, p) {
     const v = i.value.trim();
     if (v) d[i.dataset.champ] = v; else if (i.dataset.champ !== 'nom') delete d[i.dataset.champ];
   }
+  if (d.sansMarque) delete d.marque; else delete d.sansMarque;
+  if (!d.sansCode) delete d.sansCode;
   return d;
+}
+
+/** ✕ / ↺ : marque ou code-barres confirmés absents pour ce produit. Garde ce qui a été tapé, puis réaffiche la carte. */
+function basculer(carte, b) {
+  const p = carte.dataset.commun ? approuvees.find((x) => x.id === carte.dataset.commun) : propositions.find((x) => x.id === carte.dataset.id);
+  if (!p) return;
+  const d = ficheCorrigee(carte, p);
+  if ('sansMarque' in b.dataset) { d.sansMarque = true; delete d.marque; }
+  if ('remettreMarque' in b.dataset) delete d.sansMarque;
+  if ('sansCode' in b.dataset) d.sansCode = true;
+  if ('remettreCode' in b.dataset) delete d.sansCode;
+  p.data = d;
+  if (!carte.dataset.commun) p.alertes = alertesFiche(d, p.doublons, p.note);
+  rendre();
 }
 
 $('#grille').addEventListener('click', async (ev) => {
   const carte = ev.target.closest('.fiche');
   if (!carte) return;
+  const bascule = ev.target.closest('[data-sans-marque],[data-remettre-marque],[data-sans-code],[data-remettre-code]');
+  if (bascule) { basculer(carte, bascule); return; }
   if (carte.dataset.commun) {   // fiche déjà au catalogue : corriger, retirer ou remettre (rien n'est effacé)
     const f = approuvees.find((x) => x.id === carte.dataset.commun), b = ev.target.closest('button');
     if (!f || !b) return;
@@ -232,9 +263,17 @@ $('#approuver').onclick = async () => {
   const ids = [...coches];
   if (!ids.length || !confirm(`Approuver ${ids.length} fiche${ids.length > 1 ? 's' : ''} telles que proposées ? Elles deviennent visibles de tous les comptes.`)) return;
   $('#approuver').disabled = true; etat('Approbation en cours…');
-  const { data, error } = await sb.rpc('approuver_propositions', { p_ids: ids });
+  // Une fiche où la marque ou le code a été confirmé absent (✕) part avec cette précision ; les autres, telles que proposées.
+  const precisees = propositions.filter((p) => coches.has(p.id) && (p.data.sansMarque || p.data.sansCode));
+  for (const p of precisees) {
+    const r = await sb.rpc('approuver_proposition', { p_id: p.id, p_data: p.data, p_fusion: null });
+    if (r.error) { etat(`Erreur : ${r.error.message}`); $('#approuver').disabled = false; return; }
+  }
+  const reste = ids.filter((id) => !precisees.some((p) => p.id === id));
+  const { data, error } = reste.length ? await sb.rpc('approuver_propositions', { p_ids: reste }) : { data: 0 };
   if (error) { etat(`Erreur : ${error.message}`); $('#approuver').disabled = false; return; }
-  coches.clear(); etat(`${data} fiche${data > 1 ? 's' : ''} approuvée${data > 1 ? 's' : ''}.`);
+  const n = (data || 0) + precisees.length;
+  coches.clear(); etat(`${n} fiche${n > 1 ? 's' : ''} approuvée${n > 1 ? 's' : ''}.`);
   await charger();
 };
 

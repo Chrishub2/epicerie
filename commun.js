@@ -68,7 +68,8 @@ export function prixPourFoyer(lignes, articles, magasins, prixFoyer = []) {
 
 /** Champs d'une fiche qui ont un sens pour tout le monde (même liste que catalogue_fiche_neutre, en base). */
 export const CHAMPS_COMMUNS = ['nom', 'nomEn', 'nomsAlt', 'marque', 'format', 'uniteRef', 'codes', 'generique', 'sorte',
-  'local', 'bio', 'nutriscore', 'allergenes', 'caracteristiques', 'plu', 'exclusif', 'liens', 'imageUrl'];
+  'local', 'bio', 'nutriscore', 'allergenes', 'caracteristiques', 'plu', 'exclusif', 'liens', 'imageUrl',
+  'sansMarque', 'sansCode'];   // marque / code-barres confirmés absents (viande du boucher, vrac)
 const CHAMPS_VARIANTE = ['id', 'nom', 'marque', 'format', 'codes', 'alias', 'local', 'liens', 'imageUrl'];
 
 const vide = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
