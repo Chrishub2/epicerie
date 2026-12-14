@@ -13,6 +13,7 @@ import { toast } from './ui.js';
 import { SUPABASE_URL, SUPABASE_CLE_PUBLIQUE, SUPABASE_JS } from './config.js';
 import { versionActuelle } from './maj.js';
 import { envoyerParPaquets, lireParPaquets, filtreApres, clePrix, SOURCES_RAFRAICHIES, fusionner3 } from './envoi.js';
+import * as Commun from './commun.js';
 
 // type d'objet en base → collection de l'état local
 const COLLECTIONS = {
@@ -86,7 +87,7 @@ function signaler() { ecouteurs.forEach((f) => f(etatSync())); }
 export function surChangement(fn) { ecouteurs.add(fn); return () => ecouteurs.delete(fn); }
 export function etatSync() {
   return { connecte: !!session, courriel: session?.user?.email || null, foyer, membres, dernier: meta.dernier || null, enLigne: navigator.onLine, recuperation,
-    refuses: meta.refuses || [], erreurEnvoi: meta.erreurEnvoi || null };
+    refuses: meta.refuses || [], erreurEnvoi: meta.erreurEnvoi || null, admin };
 }
 export function finRecuperation() { recuperation = false; signaler(); }
 export function client() { return sb; }
@@ -96,6 +97,7 @@ export function estPret() { return !!(sb && session && foyer); }
 // Démarrage
 // ---------------------------------------------------------------------
 export async function initialiser() {
+  lireCommunLocal().then(signaler).catch(() => {});   // v182 : le catalogue commun déjà reçu sert aussi hors ligne
   try {
     const { createClient } = await import(SUPABASE_JS);
     sb = createClient(SUPABASE_URL, SUPABASE_CLE_PUBLIQUE, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
@@ -119,7 +121,7 @@ export async function initialiser() {
 
 async function demarrer() {
   if (canal) { sb.removeChannel(canal); canal = null; }
-  foyer = null; membres = [];
+  foyer = null; membres = []; admin = false;
   if (!session) { signaler(); return; }
   const { data: m } = await sb.from('membres').select('foyer_id, nom_affiche, foyers(id, nom, code_invitation)').eq('user_id', session.user.id).limit(1);
   if (!m?.length) { signaler(); return; }
@@ -133,6 +135,9 @@ async function demarrer() {
   ecouterTempsReel();
   if (!abonne) { S.abonner(() => planifierEnvoi()); abonne = true; }
   signaler();
+  // v182 — catalogue commun : lu après le foyer (jamais bloquant), puis les fiches du foyer sont proposées
+  sb.rpc('est_admin').then(({ data }) => { admin = data === true; signaler(); }, () => {});
+  chargerCommun().then(proposerFiches).catch(() => {});
 }
 let abonne = false;
 
@@ -240,7 +245,10 @@ function planifierEnvoi() {
   if (!estPret()) return;
   clearTimeout(minuterie);
   minuterie = setTimeout(() => pousser().catch(() => {}), 900);
+  clearTimeout(minuterieCommun);
+  minuterieCommun = setTimeout(() => proposerFiches().catch(() => {}), 20_000);   // v182 : une fiche créée ou complétée est proposée peu après
 }
+let minuterieCommun = null;
 
 /** Envoie ce qui a changé sur ce téléphone depuis le dernier envoi. */
 export async function pousser() {
@@ -458,8 +466,86 @@ function rattraperSynchro() {
   if (!estPret() || !navigator.onLine || Date.now() - dernierRattrapage < 30_000) return;
   dernierRattrapage = Date.now();
   tirer().then(pousser).catch(() => {});
+  chargerCommun().then(proposerFiches).catch(() => {});
 }
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') rattraperSynchro(); });
+
+// ---------------------------------------------------------------------
+// Catalogue commun (v182 ; db/catalogue-commun.sql, commun.js)
+// Lecture : fiches approuvées, sans auteur. Écriture : seulement des PROPOSITIONS (proposer_fiche) ;
+// l'administrateur approuve. Ni la liste, ni les achats, ni les prix ne partent d'ici.
+// ---------------------------------------------------------------------
+const CLE_COMMUN = 'catalogue-commun';          // copie locale (IndexedDB)
+const CLE_PROPOSEES = 'epicerie-commun-envois';  // { _foyer, articleId: empreinte de ce qui a été proposé }
+const PROPOSITIONS_PAR_PASSAGE = 40;             // jamais de rafale
+let commun = { curseur: null, fiches: {} };
+let communLu = false, enProposition = false, admin = false;
+
+/** Fiches du catalogue commun connues de ce téléphone : { id: data }. */
+export const fichesCommunes = () => commun.fiches;
+
+async function lireCommunLocal() {
+  if (communLu) return;
+  communLu = true;
+  try { const c = JSON.parse(await S.lireDonnee(CLE_COMMUN) || 'null'); if (c?.fiches) commun = c; } catch { /* première fois, ou stockage indisponible */ }
+}
+
+/** Lit ce qui a changé dans le catalogue commun depuis la dernière fois (hors ligne : la copie locale suffit). */
+export async function chargerCommun() {
+  await lireCommunLocal();
+  if (!sb || !session || !navigator.onLine) return;
+  const q = (v) => `"${String(v ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  let n = 0;
+  for (let tour = 0; tour < 60; tour++) {
+    let r = sb.from('catalogue_commun').select('id,data,statut,maj').order('maj', { ascending: true }).order('id', { ascending: true }).limit(500);
+    const c = commun.curseur;
+    if (c) r = r.or(`maj.gt.${q(c.maj)},and(maj.eq.${q(c.maj)},id.gt.${q(c.id)})`);
+    const { data, error } = await r;
+    if (error) { console.warn('Catalogue commun : lecture reportée', error.message); break; }
+    if (!data?.length) break;
+    n += Commun.appliquerLignes(commun.fiches, data);
+    const d = data[data.length - 1];
+    commun.curseur = { maj: d.maj, id: d.id };
+    if (data.length < 500) break;
+  }
+  if (n) { try { await S.ecrireDonnee(CLE_COMMUN, JSON.stringify(commun)); } catch { /* relu la prochaine fois */ } signaler(); }
+}
+
+/** Propose au catalogue commun les fiches du foyer qui décrivent un produit, puis relie celles qui ont été acceptées. */
+export async function proposerFiches() {
+  if (!estPret() || !navigator.onLine || enProposition) return;
+  enProposition = true;
+  try {
+    let envois = {};
+    try { envois = JSON.parse(localStorage.getItem(CLE_PROPOSEES)) || {}; } catch { /* repart de zéro */ }
+    if (envois._foyer !== foyer.id) envois = { _foyer: foyer.id };
+    const e = S.get();
+    let n = 0;
+    for (const a of e.articles || []) {
+      if (!Commun.aProposer(a)) continue;
+      const d = Commun.pourProposition(a, e.rayons);
+      const emp = empreinte(JSON.stringify(d));
+      if (envois[a.id] === emp) continue;
+      const { data, error } = await sb.rpc('proposer_fiche', { p_article_id: a.id, p_data: d });
+      if (error) { console.warn('Catalogue commun : proposition reportée', error.message); break; }
+      if (data?.statut === 'file_pleine') break;
+      envois[a.id] = emp;
+      if (++n >= PROPOSITIONS_PAR_PASSAGE) break;
+    }
+    try { localStorage.setItem(CLE_PROPOSEES, JSON.stringify(envois)); } catch { /* plein : elles seront reproposées, sans effet */ }
+    await relierFiches();
+  } finally { enProposition = false; }
+}
+
+/** Les fiches du foyer acceptées au catalogue commun gardent son identifiant (communId) : plus jamais proposées en double. */
+async function relierFiches() {
+  const { data, error } = await sb.from('catalogue_propositions').select('article_id,commun_id,statut').eq('foyer_id', foyer.id)
+    .not('commun_id', 'is', null).in('statut', ['approuvee', 'fusionnee']).limit(2000);
+  if (error || !data?.length) return;
+  const lien = new Map(data.map((l) => [l.article_id, l.commun_id]));
+  if (!(S.get().articles || []).some((a) => lien.has(a.id) && a.communId !== lien.get(a.id))) return;
+  S.maj((e) => { for (const a of e.articles || []) if (lien.has(a.id) && a.communId !== lien.get(a.id)) a.communId = lien.get(a.id); });
+}
 
 // ---------------------------------------------------------------------
 // Photos

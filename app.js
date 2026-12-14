@@ -36,6 +36,7 @@ import { aRanger, appliquerRangement } from './rayons-defaut.js';
 import { appareil, etapesPosition, messagePosition } from './position-aide.js';
 import { vocabulaire, restaurerAccents } from './accents.js';
 import { construireArbre, nouvelleFicheGenerique, enfantsGenerique } from './arbre-recherche.js';
+import * as Commun from './commun.js';
 import { chargerVisuels, sourcesRattachement, familleDe, photoDe, photoListe, PHOTO_VIDE, definirPhotosPro, aPhotoPro, etatPhotoPro, marquerPhotoEnvoyee, photoMaisonPermise } from './visuels.js';
 
 let onglet = 'liste';
@@ -1944,6 +1945,18 @@ function suggerer(txt) {
     return offres.filter((m) => m.uniteRef === unite).sort((x, y) => x.pu - y.pu)[0] || null;
   };
   const exact = e.articles.some((a) => sansAccents(a.nom) === q) || rangees.some((r) => sansAccents(r.nom) === q);
+  // v182 — catalogue commun : fiches approuvées que ta base n'a pas encore (moins de place quand ta base répond déjà)
+  const communes = Commun.chercher(Sync.fichesCommunes(), tapeNom, e.articles, { max: rangees.length ? 4 : 8 });
+  const htmlCommunes = communes.length ? `<div class="rb-titre"><span>${communes[0].proche ? 'Résultats proches dans le catalogue commun' : 'Catalogue commun'}</span><span>à ajouter à ta base</span></div>`
+    + communes.map((c, i) => {
+      const d = c.data;
+      const detail = [d.marque, formatLisible(d.format)].filter(Boolean).join(' · ');
+      const photo = d.imageUrl || photoDe({ generique: d.generique, sorte: d.sorte });
+      return `<button class="sugg arbre" data-commun="${i}"><span class="niv" title="Catalogue commun">＋</span>
+        ${photo ? `<img class="vignette petite" src="${esc(photo)}" alt="">` : '<span class="vignette petite"></span>'}
+        <span class="grandir" style="min-width:0"><span class="sugg-nom">${esc(d.nom)}</span>
+        ${detail ? `<span class="doux sugg-detail">${esc(detail)}</span>` : ''}</span></button>`;
+    }).join('') : '';
   zone.innerHTML = (rangees.length ? `<div class="rb-titre"><span>${proche ? 'Résultats proches dans ta base' : 'Dans ta base'}</span><span>derniers prix connus</span></div>` : '')
     + rangees.map((r, i) => {
       const m = prixRangee(r);
@@ -1960,6 +1973,7 @@ function suggerer(txt) {
         ${detail ? `<span class="doux sugg-detail">${esc(detail)}</span>` : ''}</span>
         <span class="doux sugg-px">${m ? `${esc(libelleUnitaire(m.pu, m.uniteRef).split(' · ')[0])}${String(nomOffre(m)).split(' · ').map((x) => `<small>${esc(x)}</small>`).join('')}` : ''}</span></button>`;
     }).join('')
+    + htmlCommunes
     + (exact ? '' : `<button class="sugg arbre tel-quel" data-telquel="1"><span class="niv">✎</span><span class="vignette petite" style="display:grid;place-items:center">＋</span>
       <span class="grandir" style="min-width:0"><span class="une-ligne" style="display:block">Mon nom tel quel : « ${esc(tapeNom.trim())} »</span>
       <span class="doux une-ligne" style="display:block;font-size:12px">l'ajouter dans Prépa, puis chercher chez les bannières</span></span></button>`);
@@ -1978,9 +1992,20 @@ function suggerer(txt) {
     toast(`${S.get().articles.find((a) => a.id === id).nom} ajouté`);
     montrerAjout(id);
   });
+  $$('[data-commun]', zone).forEach((b) => b.onclick = () => {
+    const c = communes[Number(b.dataset.commun)];
+    terminerSaisie();
+    // La fiche commune devient une fiche de ta base (elle garde son lien) ; ses prix viennent ensuite d'épiceries.ca
+    const a = Commun.adopter(c.id, c.data, { uid: S.uid, rayons: S.get().rayons, rayonDefaut: rayonParDefaut() });
+    S.maj((x) => x.articles.push(a));
+    ajouterALaListe(a.id, quantite());
+    toast(`${a.nom} ajouté`);
+    montrerAjout(a.id);
+    actualiserArticle(a.id, { force: true }).then(() => rendre()).catch(() => { /* hors ligne : les prix viendront plus tard */ });
+  });
   const tq = $('[data-telquel]', zone);
   if (tq) tq.onclick = () => { terminerSaisie(); ajouterTelQuel(txt); };
-  return rangees.map((r) => ({ nom: r.nom }));
+  return [...rangees.map((r) => ({ nom: r.nom })), ...communes.map((c) => ({ nom: c.data.nom }))];
 }
 
 /** « Mon nom tel quel » : fiche à ce nom (existante au même nom, sinon nouvelle) ajoutée tout de suite ; une nouvelle fiche

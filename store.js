@@ -260,6 +260,10 @@ export async function lirePhoto(id) {
 
 export async function photoLocaleExiste(id) { return !!(await lirePhotoLocale(id)); }
 
+// v182 — données volumineuses hors de la mémoire du navigateur (catalogue commun) : texte gardé dans IndexedDB, sous une clé « donnee: ».
+export async function ecrireDonnee(cle, texte) { await enregistrerPhotoSous(`donnee:${cle}`, new Blob([texte], { type: 'application/json' })); }
+export async function lireDonnee(cle) { const b = await lirePhotoLocale(`donnee:${cle}`); return b ? b.text() : null; }
+
 export async function enregistrerPhotoSous(id, blob) {
   const db = await ouvrirDB();
   await new Promise((ok, ko) => {

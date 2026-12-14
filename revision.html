@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Révision du catalogue commun — Épicerie</title>
+<link rel="icon" href="icone.svg">
+<style>
+  :root { --fond: #f4f6f8; --carte: #fff; --texte: #1c2733; --doux: #5d6b7a; --ligne: #d9e0e7; --accent: #1f7a4d; --alerte: #9a5b00; --fond-alerte: #fff4dc; --refus: #a32a2a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--fond); color: var(--texte); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--carte); border-bottom: 1px solid var(--ligne); padding: 10px 16px; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  .barre { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .barre .pousse { margin-left: auto; }
+  button, select { font: inherit; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--ligne); background: var(--carte); color: var(--texte); cursor: pointer; }
+  button.principal { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.refus { color: var(--refus); }
+  button:disabled { opacity: .5; cursor: default; }
+  button[aria-pressed="true"] { background: var(--texte); color: #fff; border-color: var(--texte); }
+  main { padding: 14px 16px 60px; }
+  .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+  .fiche { background: var(--carte); border: 1px solid var(--ligne); border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
+  .fiche.cochee { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .tete { display: grid; grid-template-columns: auto 72px 1fr; gap: 10px; align-items: start; }
+  .tete input[type=checkbox] { width: 20px; height: 20px; margin-top: 4px; }
+  .photo { width: 72px; height: 72px; border-radius: 8px; border: 1px solid var(--ligne); background: #fff; object-fit: contain; display: grid; place-items: center; color: var(--doux); font-size: 12px; text-align: center; }
+  .champs { display: grid; gap: 5px; min-width: 0; }
+  .champs label { display: grid; grid-template-columns: 62px 1fr; gap: 6px; align-items: center; font-size: 12px; color: var(--doux); }
+  .champs input { font: inherit; font-size: 14px; padding: 4px 7px; border: 1px solid var(--ligne); border-radius: 6px; width: 100%; min-width: 0; color: var(--texte); }
+  .meta { font-size: 12.5px; color: var(--doux); overflow-wrap: anywhere; }
+  .puces { display: flex; flex-wrap: wrap; gap: 5px; }
+  .puce { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--fond-alerte); color: var(--alerte); }
+  .puce.info { background: #e6eef7; color: #23496e; }
+  .puce.ok { background: #e3f3ea; color: var(--accent); }
+  .doublon { font-size: 13px; background: var(--fond-alerte); border-radius: 8px; padding: 6px 8px; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  .actions { display: flex; gap: 8px; }
+  .actions button { flex: 1; }
+  .vide, .message { background: var(--carte); border: 1px solid var(--ligne); border-radius: 12px; padding: 22px; text-align: center; color: var(--doux); }
+  #etat { font-size: 13px; color: var(--doux); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Révision du catalogue commun</h1>
+  <div class="barre">
+    <span id="compte">…</span>
+    <button data-filtre="toutes" aria-pressed="true">Toutes</button>
+    <button data-filtre="nettes">Sans alerte</button>
+    <button data-filtre="alertes">À regarder</button>
+    <button data-filtre="complements">Compléments</button>
+    <button id="cocher">Cocher les fiches affichées</button>
+    <button id="decocher">Tout décocher</button>
+    <span class="pousse" id="etat"></span>
+    <button class="principal" id="approuver" disabled>Approuver la sélection</button>
+  </div>
+</header>
+<main>
+  <div class="message" id="message">Chargement…</div>
+  <div class="grille" id="grille"></div>
+</main>
+
+<script type="module">
+// Révision des fiches proposées au catalogue commun (administrateur seulement ; db/catalogue-commun.sql).
+// Une fiche approuvée devient lisible par tous les comptes, sans auteur. Rien n'est effacé : un refus garde la proposition.
+import { SUPABASE_URL, SUPABASE_CLE_PUBLIQUE, SUPABASE_JS } from './config.js';
+import { alertesFiche, ajoutsComplement } from './revision-logique.js';
+
+const $ = (s, c = document) => c.querySelector(s);
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+let sb = null, propositions = [], filtre = 'toutes';
+const coches = new Set();
+
+const message = (t) => { $('#message').textContent = t; $('#message').hidden = !t; };
+const etat = (t) => { $('#etat').textContent = t || ''; };
+
+async function demarrer() {
+  try {
+    const { createClient } = await import(SUPABASE_JS);
+    sb = createClient(SUPABASE_URL, SUPABASE_CLE_PUBLIQUE, { auth: { persistSession: true, autoRefreshToken: true } });
+  } catch { message('Hors ligne : la révision demande une connexion.'); return; }
+  const { data } = await sb.auth.getSession();
+  if (!data.session) { message('Connecte-toi d\'abord dans l\'app (Plus → Mon foyer), puis reviens ici.'); return; }
+  const { data: admin } = await sb.rpc('est_admin');
+  if (admin !== true) { message('Cette page est réservée à l\'administrateur du catalogue commun.'); return; }
+  await charger();
+}
+
+async function charger() {
+  const { data, error } = await sb.rpc('propositions_a_reviser', { p_statut: 'proposee' });
+  if (error) { message(`Lecture impossible : ${error.message}`); return; }
+  propositions = (data || []).map((p) => ({ ...p, alertes: alertesFiche(p.data, p.doublons, p.note), ajouts: p.genre === 'complement' ? ajoutsComplement(p.commun, p.data) : [] }));
+  for (const id of [...coches]) if (!propositions.some((p) => p.id === id)) coches.delete(id);
+  rendre();
+}
+
+const visibles = () => propositions.filter((p) => filtre === 'toutes' ? true
+  : filtre === 'nettes' ? !p.alertes.length && p.genre !== 'complement'
+  : filtre === 'alertes' ? p.alertes.length > 0
+  : p.genre === 'complement');
+
+function rendre() {
+  const v = visibles();
+  $('#compte').textContent = `${propositions.length} fiche${propositions.length > 1 ? 's' : ''} à réviser · ${v.length} affichée${v.length > 1 ? 's' : ''}`;
+  message(propositions.length ? (v.length ? '' : 'Aucune fiche dans ce filtre.') : 'Aucune fiche à réviser. Tout est à jour.');
+  $('#approuver').disabled = !coches.size;
+  $('#approuver').textContent = coches.size ? `Approuver la sélection (${coches.size})` : 'Approuver la sélection';
+  $('#grille').innerHTML = v.map((p) => {
+    const d = p.data;
+    const codes = [...new Set([...(d.codes || []), ...(d.variantes || []).flatMap((x) => x.codes || [])])];
+    return `<article class="fiche${coches.has(p.id) ? ' cochee' : ''}" data-id="${p.id}">
+      <div class="tete">
+        <input type="checkbox" aria-label="Sélectionner ${esc(d.nom)}" ${coches.has(p.id) ? 'checked' : ''}>
+        ${d.imageUrl ? `<img class="photo" src="${esc(d.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="photo">sans image</div>'}
+        <div class="champs">
+          <label>Nom <input data-champ="nom" value="${esc(d.nom)}"></label>
+          <label>Marque <input data-champ="marque" value="${esc(d.marque || '')}"></label>
+          <label>Format <input data-champ="format" value="${esc(d.format || '')}"></label>
+        </div>
+      </div>
+      <div class="meta">${[d.rayonNom && `Rayon : ${esc(d.rayonNom)}`, codes.length ? `Codes : ${esc(codes.slice(0, 4).join(', '))}${codes.length > 4 ? '…' : ''}` : '',
+        (d.variantes || []).length > 1 ? `${d.variantes.length} produits vendus` : '', (d.liens || []).length ? 'lié à épiceries.ca' : '',
+        d.imageSource === 'off' ? 'image : Open Food Facts' : d.imageSource === 'epiceries_ca' ? 'image : épiceries.ca' : ''].filter(Boolean).join(' · ')}</div>
+      <div class="puces">${p.genre === 'complement' ? '<span class="puce info">complément d\'une fiche commune</span>' : ''}
+        ${p.alertes.map((a) => `<span class="puce">${esc(a)}</span>`).join('')}
+        ${!p.alertes.length && p.genre !== 'complement' ? '<span class="puce ok">aucune alerte</span>' : ''}</div>
+      ${p.genre === 'complement' ? `<div class="meta">Fiche commune : <b>${esc(p.commun?.nom || '?')}</b>. Ajouts : ${p.ajouts.length ? esc(p.ajouts.join(' ; ')) : 'aucun'}.</div>` : ''}
+      ${(p.doublons || []).map((x) => `<div class="doublon"><span>Ressemble à : <b>${esc(x.nom)}</b> ${esc([x.marque, x.format].filter(Boolean).join(' · '))}</span>
+        <button data-fusion="${esc(x.id)}">Verser dans celle-ci</button></div>`).join('')}
+      <div class="actions"><button class="principal" data-approuver>Approuver</button><button class="refus" data-refuser>Refuser</button></div>
+    </article>`;
+  }).join('');
+}
+
+/** La fiche telle qu'affichée (nom, marque, format corrigés à la main). */
+function ficheCorrigee(carte, p) {
+  const d = { ...p.data };
+  for (const i of carte.querySelectorAll('[data-champ]')) {
+    const v = i.value.trim();
+    if (v) d[i.dataset.champ] = v; else if (i.dataset.champ !== 'nom') delete d[i.dataset.champ];
+  }
+  return d;
+}
+
+$('#grille').addEventListener('click', async (ev) => {
+  const carte = ev.target.closest('.fiche');
+  if (!carte) return;
+  const p = propositions.find((x) => x.id === carte.dataset.id);
+  if (!p) return;
+  if (ev.target.matches('input[type=checkbox]')) {
+    if (ev.target.checked) coches.add(p.id); else coches.delete(p.id);
+    carte.classList.toggle('cochee', ev.target.checked);
+    $('#approuver').disabled = !coches.size;
+    $('#approuver').textContent = coches.size ? `Approuver la sélection (${coches.size})` : 'Approuver la sélection';
+    return;
+  }
+  const bouton = ev.target.closest('button');
+  if (!bouton) return;
+  bouton.disabled = true;
+  let r;
+  if (bouton.dataset.fusion) r = await sb.rpc('approuver_proposition', { p_id: p.id, p_data: ficheCorrigee(carte, p), p_fusion: bouton.dataset.fusion });
+  else if ('approuver' in bouton.dataset) r = await sb.rpc('approuver_proposition', { p_id: p.id, p_data: ficheCorrigee(carte, p), p_fusion: null });
+  else if ('refuser' in bouton.dataset) {
+    const note = prompt(`Refuser « ${p.data.nom} » ? Raison (facultative) :`, '');
+    if (note === null) { bouton.disabled = false; return; }
+    r = await sb.rpc('refuser_proposition', { p_id: p.id, p_note: note || null });
+  } else { bouton.disabled = false; return; }
+  if (r.error) { etat(`Erreur : ${r.error.message}`); bouton.disabled = false; return; }
+  coches.delete(p.id);
+  etat(bouton.dataset.fusion ? 'Versée dans la fiche existante.' : 'refuser' in bouton.dataset ? 'Refusée.' : 'Approuvée.');
+  await charger();
+});
+
+document.querySelectorAll('[data-filtre]').forEach((b) => b.onclick = () => {
+  filtre = b.dataset.filtre;
+  document.querySelectorAll('[data-filtre]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  rendre();
+});
+$('#cocher').onclick = () => { visibles().forEach((p) => coches.add(p.id)); rendre(); };
+$('#decocher').onclick = () => { coches.clear(); rendre(); };
+$('#approuver').onclick = async () => {
+  const ids = [...coches];
+  if (!ids.length || !confirm(`Approuver ${ids.length} fiche${ids.length > 1 ? 's' : ''} telles que proposées ? Elles deviennent visibles de tous les comptes.`)) return;
+  $('#approuver').disabled = true; etat('Approbation en cours…');
+  const { data, error } = await sb.rpc('approuver_propositions', { p_ids: ids });
+  if (error) { etat(`Erreur : ${error.message}`); $('#approuver').disabled = false; return; }
+  coches.clear(); etat(`${data} fiche${data > 1 ? 's' : ''} approuvée${data > 1 ? 's' : ''}.`);
+  await charger();
+};
+
+demarrer();
+</script>
+</body>
+</html>

@@ -477,6 +477,8 @@ function vueFoyer(v) {
       <button class="btn sec" id="fDeco" style="width:100%">Se déconnecter</button>
       <div class="carte" style="margin-top:12px"><h2>Confidentialité et compte</h2>
       <p class="doux"><a href="confidentialite.html">Ce que l'app garde et tes droits</a> · Tes données : Plus → Sauvegarde → Exporter.</p>
+      <p class="doux"><b>Catalogue commun.</b> La description de tes produits (nom, marque, format, code-barres) est proposée au catalogue que tous les comptes consultent. Ta liste, tes achats, tes prix et tes reçus n'en font jamais partie.</p>
+      ${st.admin ? '<p><a class="btn sec" href="revision.html" style="display:block;text-align:center;text-decoration:none">📋 Réviser les fiches proposées</a></p>' : ''}
       <div id="zoneSuppression"><p class="doux">Vérification…</p></div></div>`;
   }
   v.innerHTML = html;
