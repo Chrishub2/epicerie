@@ -9,6 +9,7 @@ import * as S from './store.js';
 import { $, $$, esc, argent, ouvrirModale, fermerModale, toast, nomBanniere, puce } from './ui.js';
 import { normaliser, analyserFormat, formatLisible } from './normalise.js';
 import { remplacerPrixLus } from './envoi.js';
+import { changementsPrix, relevesTries, familleSource } from './historique-prix.js';
 
 const API = 'https://epiceries.ca/api';
 export const MAGASINS_EC = { maxi: 'maxi', iga: 'iga', superc: 'super_c', metro: 'metro', provigo: 'provigo', walmart: 'walmart' };
@@ -299,10 +300,18 @@ const COULEURS = { iga: '#d6001c', super_c: '#f08c00', metro: '#1c5fd6', maxi: '
 export async function afficherHistorique(article, zone) {
   zone.innerHTML = '<p class="doux">Chargement de l\'historique…</p>';
   const points = [];
+  const releves = [];   // v179 : relevés datés (tableau, hausses, changements de format)
+  const texteOffre = (o) => (typeof o === 'number' ? argent(o) : String(o ?? ''));
   // Relevés gardés dans l'app (photo, saisie, reçus)
   for (const p of S.get().prix.filter((x) => x.articleId === article.id && x.observeLe && x.source !== 'epiceries_ca' && x.source !== 'demo')) {
     const n = normaliser(p.offre, p.format || article.format, article.uniteRef);
     if (n.prixUnitaire != null) points.push({ ban: p.banniere, t: new Date(p.observeLe).getTime(), pu: n.prixUnitaire, rabais: p.type !== 'regulier', src: p.source });
+    if (n.prixUnitaire != null && !p.annule) {
+      const rabais = !!p.type && p.type !== 'regulier';
+      releves.push({ date: String(p.observeLe).slice(0, 10), banniere: p.banniere, cle: `${p.banniere}|${p.varianteId || ''}|${familleSource(p.source)}`,
+        pu: n.prixUnitaire, rabais, regulierPu: rabais && p.prixRegulier > 0 && p.prixNum > 0 ? n.prixUnitaire * (p.prixRegulier / p.prixNum) : null,
+        format: p.format || article.format || null, aff: texteOffre(p.offre), source: p.source });
+    }
   }
   // Historique épiceries.ca
   for (const lien of article.liens || []) {
@@ -314,6 +323,10 @@ export async function afficherHistorique(article, zone) {
         let pu = normaliser(p.price, p.size || lien.size || article.format, article.uniteRef).prixUnitaire;
         if (pu == null) { const u = puDepuisEC(p.unitPrice); if (u && u.unite === article.uniteRef) pu = u.pu; }
         if (pu != null) points.push({ ban, t: p.timestamp * 1000, pu, rabais: p.discounted, src: 'epiceries_ca', lien: lien.id });
+        if (pu != null) {
+          releves.push({ date: new Date(p.timestamp * 1000).toISOString().slice(0, 10), banniere: ban, cle: `${ban}|${lien.id}|enligne`, pu, rabais: !!p.discounted,
+            regulierPu: null, format: p.size || lien.size || article.format || null, aff: texteOffre(p.price), source: 'epiceries_ca' });
+        }
       }
     } catch { /* ignoré */ }
     await pause(PAUSE_MS);
@@ -371,5 +384,41 @@ export async function afficherHistorique(article, zone) {
   zone.innerHTML = `${svg}
     <div class="doux" style="margin:2px 0 6px">${Object.keys(parBan).map((b) => `<span style="color:${COULEURS[b] || '#888'}">■</span> ${esc(nomBanniere(b))}`).join(' · ')} · points = rabais</div>
     <table class="comp"><tr class="doux"><td>${unite}</td><td>Actuel</td><td>Min</td><td>Max</td><td></td></tr>${lignes}</table>
-    <p class="doux">Source : épiceries.ca et tes relevés. « Prix plancher » = le plus bas observé (au moins 3 relevés) — un indice, pas une garantie.</p>`;
+    <p class="doux">Source : épiceries.ca et tes relevés. « Prix plancher » = le plus bas observé (au moins 3 relevés) — un indice, pas une garantie.</p>
+    ${htmlChangements(changementsPrix(releves), unite, f)}
+    ${htmlReleves(relevesTries(releves), unite, f)}`;
+}
+
+const SOURCES_RELEVE = { recu: 'reçu', photo: 'photo', manuel: 'saisie', circulaire: 'circulaire', flipp: 'circulaire', site_banniere: 'site du magasin', epiceries_ca: 'épiceries.ca', agent: 'agent' };
+const jourCourt = (iso) => new Date(`${iso}T12:00`).toLocaleDateString('fr-CA', { day: 'numeric', month: 'short', year: '2-digit' });
+const signe = (x) => `${x > 0 ? '+' : '−'}${String(Math.abs(x)).replace('.', ',')} %`;
+
+/** v179 — Hausses, baisses et changements de format repérés dans les relevés (prix régulier, magasin par magasin). */
+function htmlChangements(cs, unite, f) {
+  if (!cs.length) return '<p class="doux" style="margin-top:10px"><b>Changements repérés :</b> aucun dans les relevés (prix régulier stable, même format).</p>';
+  const ligne = (c) => {
+    const quand = `<span class="doux">entre le ${esc(jourCourt(c.de))} et le ${esc(jourCourt(c.a))}</span>`;
+    const prix = `${f(c.avant)} → ${f(c.apres)} ${unite} (${signe(c.pct)})`;
+    if (c.type === 'format') {
+      return `<li>📦 <b>Format changé</b> chez ${esc(nomBanniere(c.banniere))} : ${esc(formatLisible(c.formatAvant) || c.formatAvant)} → ${esc(formatLisible(c.formatApres) || c.formatApres)} (${signe(c.pctFormat)})`
+        + ` · prix comparable ${prix}${c.reduflation ? ' <span class="pastille rouge">réduflation</span>' : ''}<br>${quand}</li>`;
+    }
+    return `<li>${c.type === 'hausse' ? '<span style="color:var(--rouge)">▲ <b>Hausse</b></span>' : '<span style="color:var(--vert)">▼ <b>Baisse</b></span>'} du prix régulier chez ${esc(nomBanniere(c.banniere))} : ${prix}<br>${quand}</li>`;
+  };
+  return `<div style="margin-top:10px"><b>Changements repérés</b> <span class="doux">(${cs.length})</span>
+    <ul style="margin:6px 0 0;padding-left:18px;display:grid;gap:6px">${cs.slice(0, 12).map(ligne).join('')}</ul>
+    ${cs.length > 12 ? `<p class="doux">… et ${cs.length - 12} plus ancien${cs.length - 12 > 1 ? 's' : ''}.</p>` : ''}
+    <p class="doux">Comparaison du prix régulier d'un relevé au suivant, dans le même magasin : un rabais qui commence ou finit ne compte pas. Un constat entre deux dates, pas une prévision.</p></div>`;
+}
+
+/** v179 — Tableau des relevés datés, du plus récent au plus ancien. */
+function htmlReleves(rs, unite, f) {
+  if (!rs.length) return '';
+  const MAX = 60;
+  return `<details style="margin-top:8px"><summary class="doux">Relevés datés (${rs.length})</summary>
+    <div class="tableau-wrap"><table class="comp"><tr class="doux"><td>Date</td><td>Magasin</td><td>Prix</td><td>${unite}</td><td>Format</td><td>Source</td></tr>
+    ${rs.slice(0, MAX).map((r) => `<tr><td>${esc(jourCourt(r.date))}</td><td>${esc(nomBanniere(r.banniere))}</td>
+      <td>${esc(r.aff)}${r.rabais ? ' <span class="pastille ambre">rabais</span>' : ''}</td><td>${f(r.pu)}</td>
+      <td>${esc(formatLisible(r.format) || r.format || '—')}</td><td class="doux">${esc(SOURCES_RELEVE[r.source] || r.source || '')}</td></tr>`).join('')}</table></div>
+    ${rs.length > MAX ? `<p class="doux">Les ${MAX} plus récents sur ${rs.length}.</p>` : ''}</details>`;
 }
