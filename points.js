@@ -81,3 +81,53 @@ export function bilanPoints(recus, cartes = [], depuis = '') {
   return { lignes: [...lignes.values()].map(net).sort((a, b) => a.programme.localeCompare(b.programme) || b.achats - a.achats || a.banniere.localeCompare(b.banniere)),
     programmes, argentEchange: arr2(programmes.reduce((s, x) => s + x.argentEchange, 0)), depuis: d0, jusqua: d1 };
 }
+
+// =====================================================================
+// Points offerts par une circulaire (v191, demande de Chris du 2026-12-14) : « 200 pts Scène+ à l'achat de 2 ».
+// Le texte est dans les conditions de l'offre ; on en tire le nombre de points, le minimum d'achat et la valeur en dollars.
+// La valeur est celle ÉCRITE dans l'offre (« valeur 50 ¢ », « 2 $ remise en points ») ; sinon le taux officiel du programme :
+//  - Scène+ : 1 000 points = 10 $ (iga.ca, conditions du programme ; confirmé par un reçu de Chris) ;
+//  - PC Optimum : 1 000 points = 1 $ (règle déjà approuvée, agents/donnees_flipp.py).
+// Metro & moi et les autres : aucune valeur tant qu'aucune règle n'est approuvée (rien de deviné).
+// Ces points sont un crédit pour un achat futur : ils ne sont JAMAIS retirés du prix comparé.
+// =====================================================================
+import { PROGRAMME_DE_BANNIERE } from './normalise.js';
+
+export const VALEUR_POINT_OFFICIELLE = { scene_plus: 0.01, pc_optimum: 0.001 };
+const NOM_COURT = { scene_plus: 'Scène+', pc_optimum: 'PC Optimum', metro_moi: 'Moi' };
+const _N = '(\\d[\\d\\s\\u00a0\\u202f]*(?:[.,]\\d{1,2})?)';
+const RE_PTS_OFFRE = /(?<![\d.,x×])(\d[\d\s\u00a0\u202f]*)\s*(?:sc[eè]ne\s*\+?\s*)?(?:pts|points)\b/i;
+const RE_VALEURS = [new RegExp(`valeur\\s*(?:de\\s*)?${_N}\\s*(\\$|¢)`, 'i'), new RegExp(`${_N}\\s*(\\$|¢)\\s*(?:de\\s+)?remises?\\s+en\\s+points`, 'i'),
+  new RegExp(`(?:pts|points)\\s*=\\s*${_N}\\s*(\\$|¢)`, 'i')];
+
+/**
+ * Points offerts par une offre → { pts, minimum, programme, valeur } ; null s'il n'y en a pas de clairs.
+ *  - minimum : « à l'achat de 2 » → 2 (les points sont pour l'ensemble, pas par article) ; sinon 1 ;
+ *  - valeur : dollars pour ces points (null si aucune valeur écrite ni taux officiel, ou valeur invraisemblable : plus de 5 ¢ le point) ;
+ *  - jamais lus : les multiplicateurs (« 5X les points », « 20x pts ») et les points par tranche (« pour chaque 10 $ dépensés »).
+ */
+export function pointsOffre(conditions, banniere = null) {
+  const c = String(conditions || '').replace(/[\u00a0\u202f]/g, ' ');
+  if (!c || /pour\s+chaque|par\s+tranche|\bchaque\s+\d/i.test(c)) return null;
+  const m = RE_PTS_OFFRE.exec(c);
+  const pts = m ? nombre(m[1]) : null;
+  if (!(pts > 0)) return null;
+  const programme = programmeDe(c) || (NOM_COURT[PROGRAMME_DE_BANNIERE[banniere]] ? PROGRAMME_DE_BANNIERE[banniere] : null);
+  const achat = /[àa]\s+l['’]achat\s+de\s+(\d+)/i.exec(c);
+  let valeur = null;
+  for (const re of RE_VALEURS) {
+    const v = re.exec(c);
+    if (v) { valeur = nombre(v[1]); if (valeur != null && v[2] === '¢') valeur /= 100; break; }
+  }
+  if (valeur == null && VALEUR_POINT_OFFICIELLE[programme]) valeur = pts * VALEUR_POINT_OFFICIELLE[programme];
+  if (valeur != null && (!(valeur > 0) || valeur > pts * 0.05)) valeur = null;
+  return { pts, minimum: achat ? Number(achat[1]) : 1, programme, valeur: valeur != null ? arr2(valeur) : null };
+}
+
+/** « + 200 pts Scène+ (2,00 $) à l'achat de 2 » ; sans valeur connue : « + 500 pts Moi ». court = sans le nom du programme. */
+export function textePointsOffre(p, { court = false } = {}) {
+  if (!p) return '';
+  const dollars = p.valeur != null ? ` (${p.valeur.toFixed(2).replace('.', ',')} $)` : '';
+  const prog = !court && NOM_COURT[p.programme] ? ` ${NOM_COURT[p.programme]}` : '';
+  return `+ ${p.pts.toLocaleString('fr-CA')} pts${prog}${dollars}${p.minimum > 1 ? ` à l'achat de ${p.minimum}` : ''}`;
+}

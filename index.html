@@ -193,6 +193,7 @@ table.prep-t { border-collapse: separate; border-spacing: 0; table-layout: fixed
 .ls-prix s { color: var(--doux); font-size: 11px; }
 .ls-pu { color: var(--doux); font-size: 11px; opacity: .8; }
 .ls-ch { display: flex; flex-wrap: wrap; gap: 3px 4px; margin-top: 3px; max-height: 34px; overflow: hidden; }
+.ls-ch.pts { max-height: 52px; }   /* v191 : une 3e ligne quand l'offre donne des points, pour ne pas couper la limite par client */
 .lch { font-size: 10px; line-height: 15px; padding: 0 6px; border-radius: 8px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
   background: var(--gris-fond); color: var(--texte); }
 .lch.ok { background: color-mix(in srgb, var(--vert) 18%, transparent); color: var(--vert); }

@@ -7,6 +7,7 @@ import { jourQuebec } from './couverture-circulaires.js';
 import { trouveParNomOuMarque, estNomBio } from './noms.js';
 import { enfantsGenerique } from './arbre-recherche.js';
 import { familleDe } from './visuels.js';
+import { pointsOffre } from './points.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -312,7 +313,8 @@ export function offresArticle(article, { avecAnciens = false } = {}) {
     lignes.push({ ...p, pu: n.prixUnitaire ?? null, prixArticle: n.prixArticle ?? null, uniteRef: n.uniteRef || article.uniteRef, erreur: n.erreur, economie,
       contenu, produitOffre: produitDeLOffre(article, p, v), formatVendu: fmt || '', etat, age: agePrix(p, auj),
       ...(minimumOffre(p.offre, p.conditions, p.prixRegulier) || {}),
-      ...conditionsPourFoyer(p.conditions, p.banniere, e.cartes) });   // v178 : limite par client, carte requise
+      ...conditionsPourFoyer(p.conditions, p.banniere, e.cartes),
+      pointsBonis: pointsOffre(p.conditions, p.banniere) });   // v191 : points offerts par la circulaire (jamais retirés du prix)   // v178 : limite par client, carte requise
   }
   // v147 (règle de Chris) : par bannière et variante, seulement le prix d'aujourd'hui (le plus récent ;
   // un rabais encore valide plus bas passe devant). Les autres restent dans l'historique et le record.

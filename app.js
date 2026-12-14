@@ -22,6 +22,7 @@ import { vueComparaison, tableauOffres, nomCle, coutPour, cleOffre, optimiser, b
 import { resumePlan, aRacheter, nombreEmballages } from './plan.js';
 import { lignesAchat, derniereVisite, bilanVisite, economiesMois } from './bilan.js';
 import { rabaisAVenir, texteRepere } from './cycles.js';
+import { textePointsOffre } from './points.js';
 import { ouvrirLiaison, actualiserArticle, actualiserTout, afficherHistorique } from './epiceries.js';
 import * as RB from './recherche-bannieres.js';
 import { lirePrixPhoto, brancherIA } from './ocr.js';
@@ -662,7 +663,8 @@ function htmlItem(l, a) {
   if (m?.perso) notes.push(`<span class="ep-promo">${esc(m.rabaisTexte || 'rabais perso')}</span>`);
   const max = m ? maxParClient(m) : null;
   if (max) notes.push(`<span class="ep-alerte">${max} max par client</span>`);
-  else if (m?.conditions) notes.push(`<span class="ep-alerte">${esc(m.conditions)}</span>`);
+  else if (m?.conditions && !m.pointsBonis) notes.push(`<span class="ep-alerte">${esc(m.conditions)}</span>`);
+  if (m?.pointsBonis) notes.push(`<span class="ep-promo">${esc(textePointsOffre(m.pointsBonis))}</span>`);   // v191
   if (m?.economie) notes.push(`<span class="ep-promo">Rabais −${argent(m.economie)}${m.fin ? ` · ${libelleFin(m.fin)}` : ''}</span>`);
   if (a.exclusif) notes.push(`<span>${esc(nomBanniere(a.exclusif))} seulement</span>`);
 
@@ -974,6 +976,7 @@ function htmlRangeeListe(r, { groupe, rec, repere = null }) {
   if (o?.perso) ch.push(['ok', (o.rabaisTexte || 'rabais perso').split(' (')[0]]);
   const max = o ? maxParClient(o) : null;
   if (max) ch.push(['wa', `${max} max`]);
+  if (o?.pointsBonis) ch.push(['ok', textePointsOffre(o.pointsBonis, { court: true })]);   // v191 : points offerts par la circulaire (la bannière est déjà sur la rangée)
   if (o?.produitOffre) ch.push(['no', `Prendre : ${o.produitOffre}`]);
   if (l.note) ch.push(['no', `📝 ${l.note}`]);
   if (l.recettes?.length) ch.push(['no', `Recette : ${l.recettes[0]}`]);
@@ -993,7 +996,7 @@ function htmlRangeeListe(r, { groupe, rec, repere = null }) {
       <div class="ls-nom">${esc(a.nom)}${a.local ? ' <span title="Produit local (Québec)">🍁</span>' : ''}${sous.length ? ` <span class="ls-sous">· ${esc(sous.join(' · '))}</span>` : ''}</div>
       <div class="ls-prix">${o ? `${groupe === 'rayon' ? logo(o.banniere) : ''}<b class="ls-pp ${estRabais(o) ? 'promo' : ''}">${esc(etiquette) || '?'}</b>${
         o.economie && o.prixRegulier ? `<s>${argent(o.prixRegulier)}</s>` : ''}${o.pu != null ? `<span class="ls-pu">${puCourt(o.pu, o.uniteRef)}</span>` : ''}` : ''}</div>
-      <div class="ls-ch">${ch.map(([c, t]) => `<span class="lch ${c}">${esc(t)}</span>`).join('')}</div>
+      <div class="ls-ch${o?.pointsBonis ? ' pts' : ''}">${ch.map(([c, t]) => `<span class="lch ${c}">${esc(t)}</span>`).join('')}</div>
     </div>
     <div class="ls-d"><b class="ls-tot">${cout != null ? argent(cout) : '—'}</b><div class="ls-pm"><button data-q="-1" aria-label="Un de moins">−</button><button data-q="1" aria-label="Un de plus">+</button></div></div>
   </div></td></tr>`;
