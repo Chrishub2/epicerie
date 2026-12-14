@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Confidentialité — Épicerie</title>
+<style>
+  :root { --fond: #f5f6f3; --carte: #fff; --texte: #1d2320; --doux: #66706a; --ligne: #e3e6e1; --accent: #1f7a4d; }
+  @media (prefers-color-scheme: dark) { :root { --fond: #121513; --carte: #1b1f1c; --texte: #e8ece9; --doux: #9aa59e; --ligne: #2c322e; --accent: #4cc38a; } }
+  body { margin: 0; background: var(--fond); color: var(--texte); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 24px; margin: 8px 0 4px; }
+  h2 { font-size: 18px; margin: 28px 0 6px; }
+  p, li { margin: 6px 0; }
+  .doux { color: var(--doux); font-size: 14px; }
+  a { color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; background: var(--carte); border-radius: 10px; overflow: hidden; margin: 8px 0; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--ligne); vertical-align: top; font-size: 15px; }
+  th { font-size: 13px; color: var(--doux); font-weight: 600; }
+  .retour { display: inline-block; margin-bottom: 6px; text-decoration: none; }
+</style>
+</head>
+<body>
+<main>
+  <a class="retour" href="./">‹ Retour à l'app</a>
+  <h1>Confidentialité</h1>
+  <p class="doux">Version du 13 décembre 2026. Projet personnel, à l'essai, ouvert à quelques personnes invitées. Ce texte décrit ce que l'app fait réellement ; il n'a pas été relu par un juriste.</p>
+
+  <h2>En bref</h2>
+  <ul>
+    <li>Tes données servent seulement à faire fonctionner ta liste d'épicerie et tes comparaisons de prix.</li>
+    <li>Elles ne sont ni vendues ni partagées, et l'app ne contient ni publicité ni outil de pistage.</li>
+    <li>Chaque foyer est isolé : un autre foyer ne peut ni lire ni modifier tes données.</li>
+    <li>Tu peux exporter tes données et demander la suppression de ton compte en tout temps.</li>
+  </ul>
+
+  <h2>Qui est responsable</h2>
+  <p>La personne qui t'a invité administre l'app et répond de la protection de tes renseignements personnels. Pour toute question ou demande, écris-lui directement.</p>
+
+  <h2>Ce que l'app garde</h2>
+  <table>
+    <tr><th>Donnée</th><th>Pourquoi</th></tr>
+    <tr><td>Ton courriel et ton mot de passe (chiffré, jamais lisible)</td><td>Te connecter</td></tr>
+    <tr><td>Ton prénom affiché</td><td>Montrer qui a ajouté ou coché un article dans le foyer</td></tr>
+    <tr><td>Ta liste, tes produits, tes recettes, tes magasins</td><td>Le service lui-même</td></tr>
+    <tr><td>Les prix que tu relèves et tes reçus (photo, magasin, date, articles, total)</td><td>Comparer les prix et calculer tes économies</td></tr>
+    <tr><td>Tes numéros de carte de fidélité, si tu les entres</td><td>Afficher le code-barres à la caisse ; ils restent dans ton foyer</td></tr>
+    <tr><td>Tes photos de produits et d'étiquettes</td><td>Illustrer tes fiches</td></tr>
+  </table>
+  <p>L'app ne garde ni numéro de carte bancaire ni mot de passe de magasin, et elle ne passe jamais de commande.</p>
+
+  <h2>Ta position</h2>
+  <p>Si tu l'autorises, ta position sert à classer les magasins par distance. Elle reste sur ton appareil : elle n'est pas enregistrée dans la base.</p>
+
+  <h2>Où sont les données</h2>
+  <ul>
+    <li><b>Sur ton appareil</b>, pour que l'app fonctionne sans réseau.</li>
+    <li><b>Chez Supabase</b>, l'hébergeur de la base de données, dès que tu te connectes. Ses serveurs sont à l'extérieur du Québec.</li>
+    <li>Le site lui-même est servi par GitHub Pages, qui reçoit ton adresse IP comme tout site web.</li>
+  </ul>
+
+  <h2>Services externes appelés par l'app</h2>
+  <table>
+    <tr><th>Service</th><th>Ce qui lui est envoyé</th></tr>
+    <tr><td>Open Food Facts, épiceries.ca</td><td>Un code-barres ou un nom de produit, pour trouver sa fiche ou son prix. Rien qui t'identifie.</td></tr>
+    <tr><td>OpenStreetMap (Nominatim, Overpass)</td><td>Un code postal ou une zone, pour trouver les magasins proches.</td></tr>
+    <tr><td>Google Fonts, cdnjs, jsDelivr, unpkg</td><td>Rien de toi : ils servent des polices et des bibliothèques. Ils reçoivent ton adresse IP.</td></tr>
+    <tr><td>Lecture par intelligence artificielle (Anthropic)</td><td>Seulement pour les foyers où l'administrateur l'a activée : la photo d'un reçu, d'une étiquette ou d'une recette est envoyée pour être lue. Dans les autres foyers, aucune photo n'est envoyée.</td></tr>
+  </table>
+
+  <h2>Combien de temps</h2>
+  <p>Tes données sont gardées tant que ton compte existe. Après une demande de suppression, elles sont effacées dans un délai de 30 jours.</p>
+
+  <h2>Tes droits</h2>
+  <ul>
+    <li><b>Voir et récupérer tes données</b> : Plus → Sauvegarde → Exporter.</li>
+    <li><b>Corriger</b> : tout se modifie dans l'app.</li>
+    <li><b>Supprimer ton compte</b> : Plus → Mon foyer → « Demander la suppression de mon compte ». La suppression est faite à la main par l'administrateur, au plus tard 30 jours après ; tu peux annuler ta demande d'ici là. Si tu partages ton foyer avec une autre personne, ses données ne sont pas effacées.</li>
+    <li><b>Retirer ton consentement</b> : déconnecte-toi et demande la suppression.</li>
+  </ul>
+  <p>Au Québec, ces droits sont prévus par la Loi sur la protection des renseignements personnels dans le secteur privé (« Loi 25 »). Si une réponse ne te satisfait pas, tu peux t'adresser à la Commission d'accès à l'information du Québec.</p>
+
+  <h2>En cas d'incident</h2>
+  <p>Si un incident touche tes renseignements personnels, la personne qui t'a invité te prévient directement et sans délai.</p>
+
+  <p class="doux" style="margin-top:28px"><a href="./">‹ Retour à l'app</a></p>
+</main>
+</body>
+</html>

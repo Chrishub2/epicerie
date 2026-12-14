@@ -182,6 +182,17 @@ export async function deconnecter() {
   meta = { empreintes: {} }; ecrireMeta();
 }
 
+// v181 — Demande de suppression de compte (Loi 25) : l'app enregistre une demande, l'administrateur l'exécute sous 30 jours.
+// Chaque fonction rend la demande en cours ({ demandeLe, limite }) ou null.
+async function suppression(fonction) {
+  const { data, error } = await sb.rpc(fonction);
+  if (error) throw error;
+  return data || null;
+}
+export const etatSuppression = () => suppression('etat_suppression');
+export const demanderSuppression = () => suppression('demander_suppression');
+export const annulerSuppression = () => suppression('annuler_suppression');
+
 // ---------------------------------------------------------------------
 // Foyer
 // ---------------------------------------------------------------------

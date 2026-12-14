@@ -446,6 +446,7 @@ function vueFoyer(v) {
       <div class="champ"><label>Mot de passe</label><input id="fMdp" type="password" autocomplete="current-password" placeholder="8 caractères ou plus"></div>
       <button class="btn" id="fConnecter" style="width:100%">Me connecter</button>
       <div class="rang" style="margin-top:8px"><button class="btn sec grandir" id="fCreerCompte">Créer mon compte</button><button class="btn sec grandir" id="fOubli">Mot de passe oublié</button></div>
+      <p class="doux" style="margin-top:8px">En créant un compte, tu acceptes que l'app garde tes données d'épicerie pour te fournir le service. <a href="confidentialite.html">Lire la page Confidentialité</a>. Inscription sur invitation seulement.</p>
       <p class="doux" style="margin-top:8px"><b>Première fois :</b> entre ton courriel, choisis un mot de passe, puis « Créer mon compte ». Clique le lien de confirmation reçu par courriel (il peut s'ouvrir dans Safari, c'est normal), puis reviens ici et touche « Me connecter ».</p></div>`;
   } else if (!st.foyer) {
     html += `<div class="carte"><h2>Créer mon foyer</h2>
@@ -473,10 +474,36 @@ function vueFoyer(v) {
       <p class="doux">${enLigne} photo(s) sauvegardée(s) dans la base. Tu peux les retirer du téléphone pour libérer de l'espace : elles se rechargent au besoin (avec réseau).</p>
       <button class="btn sec" id="fLiberer" style="width:100%">🧹 Libérer l'espace sur ce téléphone</button></div>
       <p class="doux">Connecté : ${esc(st.courriel)}</p>
-      <button class="btn sec" id="fDeco" style="width:100%">Se déconnecter</button>`;
+      <button class="btn sec" id="fDeco" style="width:100%">Se déconnecter</button>
+      <div class="carte" style="margin-top:12px"><h2>Confidentialité et compte</h2>
+      <p class="doux"><a href="confidentialite.html">Ce que l'app garde et tes droits</a> · Tes données : Plus → Sauvegarde → Exporter.</p>
+      <div id="zoneSuppression"><p class="doux">Vérification…</p></div></div>`;
   }
   v.innerHTML = html;
   brancherRetour(v);
+  // v181 — Demande de suppression de compte : rien n'est effacé par l'app, l'administrateur l'exécute sous 30 jours.
+  const zoneSup = $('#zoneSuppression', v);
+  if (zoneSup) {
+    const jour = (d) => new Date(d).toLocaleDateString('fr-CA', { dateStyle: 'long' });
+    const montrer = (d) => {
+      if (!zoneSup.isConnected) return;
+      zoneSup.innerHTML = d
+        ? `<p><span class="pastille ambre">Demande de suppression envoyée le ${esc(jour(d.demandeLe))}</span></p>
+           <p class="doux">Ton compte et tes données seront effacés au plus tard le ${esc(jour(d.limite))}. D'ici là, tu peux continuer d'utiliser l'app ou annuler ta demande.</p>
+           <button class="btn sec" id="fAnnulerSup" style="width:100%">Annuler ma demande</button>`
+        : `<button class="btn sec" id="fDemanderSup" style="width:100%">Demander la suppression de mon compte</button>
+           <p class="doux">Rien n'est effacé tout de suite : la demande est traitée à la main, au plus tard 30 jours après.</p>`;
+      const agir = (id, fn, ok) => $(id, zoneSup)?.addEventListener('click', async () => {
+        try { montrer(await fn()); toast(ok); } catch { toast('Impossible pour l\'instant : vérifie ta connexion'); }
+      });
+      agir('#fAnnulerSup', () => Sync.annulerSuppression(), 'Demande annulée');
+      $('#fDemanderSup', zoneSup)?.addEventListener('click', async () => {
+        if (!confirm('Demander la suppression de ton compte ?\n\nTon compte et tes données seront effacés au plus tard dans 30 jours. Si tu partages ton foyer, les données de l\'autre personne restent.\nTu peux annuler ta demande d\'ici là.')) return;
+        try { montrer(await Sync.demanderSuppression()); toast('Demande enregistrée'); } catch { toast('Impossible pour l\'instant : vérifie ta connexion'); }
+      });
+    };
+    Sync.etatSuppression().then(montrer).catch(() => { if (zoneSup.isConnected) zoneSup.innerHTML = '<p class="doux">Demande de suppression : indisponible hors ligne.</p>'; });
+  }
   // Messages d'erreur de Supabase traduits
   const erreur = (err) => {
     const m = err?.message || String(err);
