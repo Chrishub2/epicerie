@@ -14,8 +14,9 @@ const formatDe = (d) => d?.format || (d?.variantes || []).find((v) => v.format)?
  * @param doublons fiches communes qui lui ressemblent (rendues par la base)
  * @param note     remarque du contrôle automatique (modèle local), s'il y en a une
  * @param unites   unités de format ajoutées à la liste commune ({ id, pl })
+ * @param imagesMortes liens d'image que le navigateur n'a pas pu afficher (Set), relevés par la page
  */
-export function alertesFiche(d, doublons = [], note = '', unites = []) {
+export function alertesFiche(d, doublons = [], note = '', unites = [], imagesMortes = null) {
   const a = [];
   const nom = String(d?.nom || '').trim();
   if (nom.length < 3) a.push('nom très court');
@@ -31,6 +32,8 @@ export function alertesFiche(d, doublons = [], note = '', unites = []) {
   else if (!lireFormat(format, unites) && !uniteInconnue(format, unites)) a.push('format à vérifier');
   if (!codesDe(d).length && !d?.sansCode) a.push('sans code-barres');
   if (!d?.imageUrl) a.push('sans image');
+  // Le lien existe mais l'image ne s'affiche plus (ex. retirée du serveur d'épiceries.ca) : la fiche montrerait un cadre vide.
+  else if (imagesMortes?.has(d.imageUrl)) a.push('image introuvable');
   if (!d?.generique) a.push('famille inconnue');
   if ((doublons || []).length) a.push('doublon possible');
   if (note) a.push(`à vérifier : ${note}`);

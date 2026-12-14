@@ -42,6 +42,7 @@
   .puce { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--fond-alerte); color: var(--alerte); }
   .puce.info { background: #e6eef7; color: #23496e; }
   .puce.ok { background: #e3f3ea; color: var(--accent); }
+  .photo.morte { background: var(--fond-alerte); color: var(--alerte); border-color: var(--alerte); }
   .doublon { font-size: 13px; background: var(--fond-alerte); border-radius: 8px; padding: 6px 8px; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
   .actions { display: flex; gap: 8px; }
   .actions button { flex: 1; }
@@ -101,6 +102,41 @@ const ligneMarque = (d) => d.sansMarque
   ? '<button class="ajout" data-remettre-marque title="Remettre la ligne Marque">+ Marque</button>'
   : `<label class="avec-x">Marque <input data-champ="marque" value="${esc(d.marque || '')}"><button class="x" data-sans-marque title="Ce produit n'a pas de marque" aria-label="Retirer la marque">✕</button></label>`;
 
+// Liens d'image que le navigateur n'a pas pu afficher (le lien est là, mais le serveur ne rend plus l'image).
+const imagesMortes = new Set();
+const PHOTO_MORTE = '<div class="photo morte" title="Le lien existe, mais l\'image ne s\'affiche plus">image introuvable</div>';
+const photo = (d) => !d.imageUrl ? '<div class="photo">sans image</div>'
+  : imagesMortes.has(d.imageUrl) ? PHOTO_MORTE
+  : `<img class="photo" src="${esc(d.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
+/** Un lien d'image mort : l'alerte s'ajoute aux fiches concernées et aux cartes affichées, sans redessiner la page (rien de ce qui est tapé n'est perdu). */
+function imageIntrouvable(url) {
+  if (!url || !navigator.onLine) return;   // hors ligne, aucune image ne charge : ce n'est pas un lien mort
+  imagesMortes.add(url);
+  for (const p of propositions) if (p.data?.imageUrl === url) p.alertes = alertesFiche(p.data, p.doublons, p.note, unitesCommunes, imagesMortes);
+  for (const img of document.querySelectorAll('#grille img.photo')) {
+    if (img.getAttribute('src') !== url) continue;
+    const carte = img.closest('.fiche');
+    img.outerHTML = PHOTO_MORTE;
+    const puces = carte?.querySelector('.puces');
+    if (!puces || puces.querySelector('[data-image-morte]')) continue;
+    puces.querySelector('.puce.ok')?.remove();
+    puces.insertAdjacentHTML('beforeend', '<span class="puce" data-image-morte>image introuvable</span>');
+  }
+}
+/** Essaie chaque image une fois dès le chargement : les filtres « Sans alerte » et « À regarder » sont justes sans avoir à faire défiler la page. */
+const imagesEssayees = new Set();
+function verifierImages(fiches) {
+  if (!navigator.onLine) return;
+  for (const url of new Set(fiches.map((x) => x.data?.imageUrl).filter(Boolean))) {
+    if (imagesEssayees.has(url)) continue;
+    imagesEssayees.add(url);
+    const i = new Image();
+    i.referrerPolicy = 'no-referrer';
+    i.onerror = () => imageIntrouvable(url);
+    i.src = url;
+  }
+}
+
 const message = (t) => { $('#message').textContent = t; $('#message').hidden = !t; };
 const etat = (t) => { $('#etat').textContent = t || ''; };
 
@@ -121,9 +157,10 @@ async function demarrer() {
 async function charger() {
   const { data, error } = await sb.rpc('propositions_a_reviser', { p_statut: 'proposee' });
   if (error) { message(`Lecture impossible : ${error.message}`); return; }
-  propositions = (data || []).map((p) => ({ ...p, alertes: alertesFiche(p.data, p.doublons, p.note, unitesCommunes), ajouts: p.genre === 'complement' ? ajoutsComplement(p.commun, p.data) : [] }));
+  propositions = (data || []).map((p) => ({ ...p, alertes: alertesFiche(p.data, p.doublons, p.note, unitesCommunes, imagesMortes), ajouts: p.genre === 'complement' ? ajoutsComplement(p.commun, p.data) : [] }));
   for (const id of [...coches]) if (!propositions.some((p) => p.id === id)) coches.delete(id);
   rendre();
+  verifierImages(propositions);
 }
 
 const visibles = () => propositions.filter((p) => filtre === 'toutes' ? true
@@ -141,6 +178,7 @@ async function chargerApprouvees() {
     if (!data || data.length < 1000) break;
   }
   approuvees.sort((a, b) => String(a.data.nom).localeCompare(String(b.data.nom), 'fr'));
+  verifierImages(approuvees);
 }
 
 function rendreApprouvees() {
@@ -152,7 +190,7 @@ function rendreApprouvees() {
     const d = f.data, retiree = f.statut !== 'approuvee';
     return `<article class="fiche" data-commun="${esc(f.id)}"${retiree ? ' style="opacity:.6"' : ''}>
       <div class="tete"><span></span>
-        ${d.imageUrl ? `<img class="photo" src="${esc(d.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="photo">sans image</div>'}
+        ${photo(d)}
         <div class="champs">
           <label>Nom <input data-champ="nom" value="${esc(d.nom)}"></label>
           ${ligneMarque(d)}
@@ -180,7 +218,7 @@ function rendre() {
     return `<article class="fiche${coches.has(p.id) ? ' cochee' : ''}" data-id="${p.id}">
       <div class="tete">
         <input type="checkbox" aria-label="Sélectionner ${esc(d.nom)}" ${coches.has(p.id) ? 'checked' : ''}>
-        ${d.imageUrl ? `<img class="photo" src="${esc(d.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="photo">sans image</div>'}
+        ${photo(d)}
         <div class="champs">
           <label>Nom <input data-champ="nom" value="${esc(d.nom)}"></label>
           ${ligneMarque(d)}
@@ -223,7 +261,7 @@ function garderSaisies() {
     const p = carte.dataset.commun ? approuvees.find((x) => x.id === carte.dataset.commun) : propositions.find((x) => x.id === carte.dataset.id);
     if (!p) continue;
     p.data = ficheCorrigee(carte, p);
-    if (!carte.dataset.commun) p.alertes = alertesFiche(p.data, p.doublons, p.note, unitesCommunes);
+    if (!carte.dataset.commun) p.alertes = alertesFiche(p.data, p.doublons, p.note, unitesCommunes, imagesMortes);
   }
 }
 
@@ -238,9 +276,12 @@ function basculer(carte, b) {
   if ('sansCode' in b.dataset) d.sansCode = true;
   if ('remettreCode' in b.dataset) delete d.sansCode;
   p.data = d;
-  if (!carte.dataset.commun) p.alertes = alertesFiche(d, p.doublons, p.note, unitesCommunes);
+  if (!carte.dataset.commun) p.alertes = alertesFiche(d, p.doublons, p.note, unitesCommunes, imagesMortes);
   rendre();
 }
+
+// L'événement « error » d'une image ne remonte pas : on l'écoute en capture sur la grille.
+$('#grille').addEventListener('error', (ev) => { if (ev.target.matches?.('img.photo')) imageIntrouvable(ev.target.getAttribute('src')); }, true);
 
 $('#grille').addEventListener('click', async (ev) => {
   const carte = ev.target.closest('.fiche');
