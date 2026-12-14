@@ -415,7 +415,7 @@ export function monterCirculaires(conteneur, opts) {
         <div class="c-rang"><h2 class="c-grandir">📰 Circulaires de la semaine</h2>
           <button class="c-btn p" data-envoyer ${n && !etat.occupe ? '' : 'disabled'}>Envoyer ${n ? `(${n} page${n > 1 ? 's' : ''})` : ''}</button></div>
         <p class="c-doux">Charge tes captures d'écran, PDF ou photos de circulaires, bannière par bannière, puis touche <b>Envoyer</b>.
-          La lecture se fait quand tu le demandes à Claude sur le PC (« lis mes circulaires »). Le brouillon est partagé : tu peux commencer sur le téléphone et finir à l'ordinateur. « auto » : la bannière a aussi des prix automatiques (épiceries.ca).</p>
+          La lecture se fait sur le PC de l'administrateur, à la prochaine lecture des circulaires (« lis mes circulaires »). Le brouillon est partagé : tu peux commencer sur le téléphone et finir à l'ordinateur. « auto » : la bannière a aussi des prix automatiques (épiceries.ca).</p>
         ${blocAvertir()}
         ${etat.occupe ? `<p class="c-doux">⏳ ${esc(etat.occupe)}</p>` : ''}
         ${blocCouverture()}
@@ -528,7 +528,7 @@ export function monterCirculaires(conteneur, opts) {
         corps = `<div class="c-doux">${b.lues ?? 0}/${b.pages ?? 0} pages lues${b.illisibles ? ` · ${b.illisibles} illisible(s) à reprendre` : ''}${b.erreurs ? ` · ${b.erreurs} en erreur` : ''}
           · <b>${b.ecrits ?? 0}</b> écrits · <b>${b.a_valider ?? 0}</b> à valider · ${b.autres ?? 0} autres · coût ${argent(l.cout)}</div>`;
       } else if (l.statut === 'en_attente') {
-        corps = '<div class="c-doux">En attente : Claude Code le lira quand tu le demanderas (« lis mes circulaires »).</div>';
+        corps = '<div class="c-doux">En attente : il sera lu à la prochaine lecture des circulaires, sur le PC de l\'administrateur.</div>';
       } else corps = '<div class="c-doux">Annulé : ses prix sont marqués « annulés » (rien n\'est supprimé).</div>';
       return `<div class="c-circ" data-lot="${l.id}"><div class="c-rang"><b class="c-grandir">${esc(dateCourte(l.envoye_le || l.cree_le))} ${esc(heure(l.envoye_le || l.cree_le))}</b>
         <span class="c-pastille">${{ en_attente: 'en attente de lecture', envoye: 'en cours', termine: 'terminé', annule: 'annulé' }[l.statut] || l.statut}</span>
@@ -671,7 +671,7 @@ export function monterCirculaires(conteneur, opts) {
     const { data, error } = await sb.rpc('envoyer_lot', { p_lot: etat.lot.id, p_attendre: true });
     etat.occupe = '';
     if (error) { message(`Envoi refusé : ${error.message}`); rendre(); return; }
-    message(`Envoyé : ${data} page(s). Elles seront lues quand tu diras « lis mes circulaires » à Claude sur le PC.`);
+    message(`Envoyé : ${data} page(s). Elles seront lues à la prochaine lecture des circulaires, sur le PC de l'administrateur ; les rabais apparaîtront ici.`);
     etat.pages = []; etat.urls.clear();
     chargerDates(true);   // la couverture change après un envoi
     Object.keys(etat).filter((k) => k.startsWith('plus_')).forEach((k) => delete etat[k]);
