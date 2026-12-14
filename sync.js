@@ -478,11 +478,44 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
 const CLE_COMMUN = 'catalogue-commun';          // copie locale (IndexedDB)
 const CLE_PROPOSEES = 'epicerie-commun-envois';  // { _foyer, articleId: empreinte de ce qui a été proposé }
 const PROPOSITIONS_PAR_PASSAGE = 40;             // jamais de rafale
-let commun = { curseur: null, fiches: {} };
+let commun = { curseur: null, fiches: {}, prix: [] };
+let consentement = null;   // { prix, prix_depuis } du foyer, ou null tant qu'il n'est pas lu
 let communLu = false, enProposition = false, admin = false;
 
 /** Fiches du catalogue commun connues de ce téléphone : { id: data }. */
 export const fichesCommunes = () => commun.fiches;
+/** Prix partagés par la communauté pour les secteurs du foyer (lignes de prix_communs, 9 dernières semaines). */
+export const prixCommuns = () => commun.prix || [];
+
+/** Lit les prix partagés des secteurs où le foyer a un magasin. Remplace la copie locale (petite : 9 semaines). */
+async function chargerPrixCommuns() {
+  const secteurs = Commun.secteursDuFoyer(S.get().magasins);
+  if (!secteurs.length) return false;
+  const depuis = new Date(Date.now() - 63 * 86400000).toISOString().slice(0, 10);
+  const { data, error } = await sb.from('prix_communs').select('id,commun_id,banniere,secteur,semaine,type,offre,prix_num,format,marque,n')
+    .in('secteur', secteurs).gte('semaine', depuis).order('semaine', { ascending: false }).limit(5000);
+  if (error) { console.warn('Prix partagés : lecture reportée', error.message); return false; }
+  const change = JSON.stringify(data || []) !== JSON.stringify(commun.prix || []);
+  commun.prix = data || [];
+  return change;
+}
+
+/** Consentement du foyer au partage de ses prix : { prix, prix_depuis } (éteint par défaut). */
+export async function etatConsentement() {
+  if (!estPret()) return null;
+  const { data, error } = await sb.from('consentements').select('prix,prix_depuis').eq('foyer_id', foyer.id).maybeSingle();
+  if (error) throw error;
+  consentement = data || { prix: false, prix_depuis: null };
+  return consentement;
+}
+/** Active ou arrête le partage des prix. retro : partager aussi les prix des 60 derniers jours. */
+export async function definirConsentement(valeur, retro = false) {
+  if (!estPret()) throw new Error('Connecte-toi d\'abord');
+  const { data, error } = await sb.rpc('definir_consentement', { p_quoi: 'prix', p_valeur: !!valeur, p_version: valeur ? Commun.VERSION_CONSENTEMENT : null, p_retro: !!(valeur && retro) });
+  if (error) throw error;
+  consentement = data;
+  return data;
+}
 
 async function lireCommunLocal() {
   if (communLu) return;
@@ -508,7 +541,8 @@ export async function chargerCommun() {
     commun.curseur = { maj: d.maj, id: d.id };
     if (data.length < 500) break;
   }
-  if (n) { try { await S.ecrireDonnee(CLE_COMMUN, JSON.stringify(commun)); } catch { /* relu la prochaine fois */ } signaler(); }
+  const prixChange = estPret() ? await chargerPrixCommuns().catch(() => false) : false;
+  if (n || prixChange) { try { await S.ecrireDonnee(CLE_COMMUN, JSON.stringify(commun)); } catch { /* relu la prochaine fois */ } signaler(); }
 }
 
 /** Propose au catalogue commun les fiches du foyer qui décrivent un produit, puis relie celles qui ont été acceptées. */

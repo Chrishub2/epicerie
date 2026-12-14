@@ -4,7 +4,7 @@
 import { estFsa, secteurDe, memeVille, enSecteur } from './secteurs.js';
 import { appliquerRegistre } from './bannieres-registre.js';
 import * as S from './store.js';
-import { $, $$, esc, argent, texteOffre, ouvrirModale, fermerModale, offresArticle, meilleureOffre, libelleUnitaire,
+import { $, $$, esc, argent, texteOffre, ouvrirModale, fermerModale, offresArticle, meilleureOffre, libelleUnitaire, brancherPrixCommuns,
   libelleFin, joursRestants, nomBanniere, puce, toast, nomOffre, villeMagasin, logo, logoVille, logoMagasin, brancherSelecteurRayon, banniereActive, magasinsActifs, villesColonne } from './ui.js';
 import { BANNIERES, BANNIERES_MAGASIN } from './demo-data.js';
 import { analyserOffre, analyserFormat, formatLisible, gtinVariantes, normaliser, prixComparable, conditionsOffre } from './normalise.js';
@@ -75,7 +75,9 @@ function majEntete() {
 
 $$('#onglets button').forEach((b) => b.onclick = () => { onglet = b.dataset.onglet; rendre(); });
 S.abonner(() => rendre());
+brancherPrixCommuns((e) => Commun.prixPourFoyer(Sync.prixCommuns(), e.articles, e.magasins, e.prix));
 Sync.surChangement((st) => {
+  brancherPrixCommuns((e) => Commun.prixPourFoyer(Sync.prixCommuns(), e.articles, e.magasins, e.prix));   // nouveaux prix partagés reçus
   // Arrivée par le lien « mot de passe oublié » : on ouvre directement l'écran du nouveau mot de passe
   if (st.recuperation && onglet !== 'plus') { allerOnglet('plus', { section: 'foyer' }); return; }
   rendre();

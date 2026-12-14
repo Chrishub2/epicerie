@@ -12,6 +12,7 @@ import { analyserOffre, analyserFormat } from './normalise.js';
 import { ajouterTache } from './attente.js';
 import * as Sync from './sync.js';
 import * as P from './produits.js';
+import * as Commun from './commun.js';
 import { aPhotoPro, photoDe } from './visuels.js';
 import { texteRecherche, sansAccents as sansAccentsNom } from './noms.js';
 import { monterCirculaires } from './circulaires.js';
@@ -479,10 +480,32 @@ function vueFoyer(v) {
       <p class="doux"><a href="confidentialite.html">Ce que l'app garde et tes droits</a> · Tes données : Plus → Sauvegarde → Exporter.</p>
       <p class="doux"><b>Catalogue commun.</b> La description de tes produits (nom, marque, format, code-barres) est proposée au catalogue que tous les comptes consultent. Ta liste, tes achats, tes prix et tes reçus n'en font jamais partie.</p>
       ${st.admin ? '<p><a class="btn sec" href="revision.html" style="display:block;text-align:center;text-decoration:none">📋 Réviser les fiches proposées</a></p>' : ''}
+      <div id="zonePartage"></div>
       <div id="zoneSuppression"><p class="doux">Vérification…</p></div></div>`;
   }
   v.innerHTML = html;
   brancherRetour(v);
+  // v185 — Partage des prix avec la communauté : éteint par défaut, le texte complet est montré avant le « oui »
+  const zonePartage = $('#zonePartage', v);
+  if (zonePartage) {
+    const montrerPartage = (c) => {
+      if (!zonePartage.isConnected) return;
+      const actif = !!c?.prix;
+      zonePartage.innerHTML = `<h3 style="margin:10px 0 4px">Partager mes prix avec la communauté</h3>
+        <p>${actif ? `<span class="pastille">Partage activé — prix partagés à partir du ${esc(new Date(`${c.prix_depuis}T12:00:00`).toLocaleDateString('fr-CA', { dateStyle: 'long' }))}</span>`
+          : '<span class="pastille ambre">Partage éteint</span>'}</p>
+        <ul class="doux" style="margin:4px 0;padding-left:18px">${Commun.TEXTE_CONSENTEMENT.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+        ${actif ? '<button class="btn sec" id="cArreter" style="width:100%">Arrêter le partage</button>'
+          : `<label class="doux" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="cRetro"> Partager aussi mes prix des 60 derniers jours</label>
+             <button class="btn" id="cActiver" style="width:100%">J'accepte : activer le partage de mes prix</button>`}`;
+      const agir = (id, fn, ok) => $(id, zonePartage)?.addEventListener('click', async () => {
+        try { montrerPartage(await fn()); toast(ok); } catch { toast('Impossible pour l\'instant : vérifie ta connexion'); }
+      });
+      agir('#cActiver', () => Sync.definirConsentement(true, $('#cRetro', zonePartage)?.checked), 'Partage activé');
+      agir('#cArreter', () => Sync.definirConsentement(false), 'Partage arrêté : rien de nouveau ne sera partagé');
+    };
+    Sync.etatConsentement().then(montrerPartage).catch(() => { if (zonePartage.isConnected) zonePartage.innerHTML = '<p class="doux">Partage des prix : indisponible hors ligne.</p>'; });
+  }
   // v181 — Demande de suppression de compte : rien n'est effacé par l'app, l'administrateur l'exécute sous 30 jours.
   const zoneSup = $('#zoneSuppression', v);
   if (zoneSup) {

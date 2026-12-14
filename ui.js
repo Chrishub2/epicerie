@@ -243,11 +243,18 @@ function rabaisPersoActifs() {
 // v149 (audit R1) : prix rangés par produit une seule fois par état, au lieu de parcourir tous les prix
 // pour chaque produit affiché. Refait si l'état est sauvegardé, ou si le tableau des prix change.
 let indexPrix = { gen: -1, ref: null, n: -1, parArticle: new Map() };
+// v185 — prix partagés par la communauté (catalogue commun) : ajoutés à l'affichage, jamais dans e.prix ni dans la synchro
+let sourcePrixCommuns = null;
+/** Branche la fonction (état) → prix partagés affichables ; à rappeler quand ils changent. */
+export function brancherPrixCommuns(fn) { sourcePrixCommuns = fn; indexPrix = { ...indexPrix, gen: -1 }; }
 function prixDeLArticle(e, id) {
   const gen = generation();
   if (indexPrix.gen !== gen || indexPrix.ref !== e.prix || indexPrix.n !== e.prix.length) {
     const parArticle = new Map();
     for (const p of e.prix) (parArticle.get(p.articleId) || parArticle.set(p.articleId, []).get(p.articleId)).push(p);
+    let communs = [];
+    try { communs = sourcePrixCommuns ? sourcePrixCommuns(e) || [] : []; } catch { /* jamais bloquant */ }
+    for (const p of communs) (parArticle.get(p.articleId) || parArticle.set(p.articleId, []).get(p.articleId)).push(p);
     indexPrix = { gen, ref: e.prix, n: e.prix.length, parArticle };
   }
   return indexPrix.parArticle.get(id) || [];

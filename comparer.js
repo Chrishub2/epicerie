@@ -91,6 +91,7 @@ function htmlPreuveRabais(l) {
   if (!l.offreCirculaire && (l.type === 'circulaire' || l.source === 'flipp') && BANNIERES[l.banniere]?.circulaire) liens.push(lien(BANNIERES[l.banniere].circulaire, `📰 Circulaire ${ban}`));
   if (l.perso) liens.push(`<span class="doux">Rabais perso : ta carte ${ban}</span>`);
   if (l.source === 'photo') liens.push('<span class="doux">📷 Photo de l\'étiquette (📈 Historique)</span>');
+  if (l.source === 'commun') liens.push('<span class="doux">👥 Prix partagé par un autre foyer du secteur (vu cette semaine-là)</span>');
   if (!liens.length) liens.push('<span class="doux">Aucune source en ligne pour ce rabais</span>');
   return `<div class="preuve-rabais"><span class="doux">Preuve :</span>${liens.join('')}</div>`;
 }
