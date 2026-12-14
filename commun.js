@@ -111,5 +111,6 @@ export function pourProposition(a, rayons = []) {
   if (vs.length) d.variantes = vs;
   const rayon = rayons.find((r) => r.id === a.rayonId)?.nom;
   if (rayon && sansAccents(rayon) !== 'divers') d.rayonNom = rayon;
+  if (a.communId) d.communId = a.communId;   // fiche prise du catalogue : la base la garde reliée (complément, jamais un doublon)
   return d;
 }

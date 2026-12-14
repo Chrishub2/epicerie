@@ -49,6 +49,7 @@
     <button data-filtre="nettes">Sans alerte</button>
     <button data-filtre="alertes">À regarder</button>
     <button data-filtre="complements">Compléments</button>
+    <button data-filtre="approuvees">Déjà approuvées</button>
     <button id="cocher">Cocher les fiches affichées</button>
     <button id="decocher">Tout décocher</button>
     <span class="pousse" id="etat"></span>
@@ -68,7 +69,7 @@ import { alertesFiche, ajoutsComplement } from './revision-logique.js';
 
 const $ = (s, c = document) => c.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-let sb = null, propositions = [], filtre = 'toutes';
+let sb = null, propositions = [], approuvees = [], filtre = 'toutes';
 const coches = new Set();
 
 const message = (t) => { $('#message').textContent = t; $('#message').hidden = !t; };
@@ -99,7 +100,43 @@ const visibles = () => propositions.filter((p) => filtre === 'toutes' ? true
   : filtre === 'alertes' ? p.alertes.length > 0
   : p.genre === 'complement');
 
+/** Fiches du catalogue commun (approuvées et retirées), pour les corriger après coup. */
+async function chargerApprouvees() {
+  approuvees = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb.from('catalogue_commun').select('id,data,statut').order('id').range(de, de + 999);
+    if (error) { etat(`Lecture impossible : ${error.message}`); break; }
+    approuvees.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  approuvees.sort((a, b) => String(a.data.nom).localeCompare(String(b.data.nom), 'fr'));
+}
+
+function rendreApprouvees() {
+  const actives = approuvees.filter((f) => f.statut === 'approuvee').length;
+  $('#compte').textContent = `${actives} fiche${actives > 1 ? 's' : ''} dans le catalogue commun` + (approuvees.length > actives ? ` · ${approuvees.length - actives} retirée${approuvees.length - actives > 1 ? 's' : ''}` : '');
+  message(approuvees.length ? '' : 'Le catalogue commun est vide : approuve d\'abord des fiches.');
+  $('#approuver').disabled = true;
+  $('#grille').innerHTML = approuvees.map((f) => {
+    const d = f.data, retiree = f.statut !== 'approuvee';
+    return `<article class="fiche" data-commun="${esc(f.id)}"${retiree ? ' style="opacity:.6"' : ''}>
+      <div class="tete"><span></span>
+        ${d.imageUrl ? `<img class="photo" src="${esc(d.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="photo">sans image</div>'}
+        <div class="champs">
+          <label>Nom <input data-champ="nom" value="${esc(d.nom)}"></label>
+          <label>Marque <input data-champ="marque" value="${esc(d.marque || '')}"></label>
+          <label>Format <input data-champ="format" value="${esc(d.format || '')}"></label>
+        </div>
+      </div>
+      <div class="meta">${[d.rayonNom && `Rayon : ${esc(d.rayonNom)}`, retiree ? 'retirée du catalogue' : ''].filter(Boolean).join(' · ')}</div>
+      <div class="actions"><button class="principal" data-enregistrer>Enregistrer</button>
+        ${retiree ? '<button data-remettre>Remettre</button>' : '<button class="refus" data-retirer>Retirer</button>'}</div>
+    </article>`;
+  }).join('');
+}
+
 function rendre() {
+  if (filtre === 'approuvees') { rendreApprouvees(); return; }
   const v = visibles();
   $('#compte').textContent = `${propositions.length} fiche${propositions.length > 1 ? 's' : ''} à réviser · ${v.length} affichée${v.length > 1 ? 's' : ''}`;
   message(propositions.length ? (v.length ? '' : 'Aucune fiche dans ce filtre.') : 'Aucune fiche à réviser. Tout est à jour.');
@@ -145,6 +182,17 @@ function ficheCorrigee(carte, p) {
 $('#grille').addEventListener('click', async (ev) => {
   const carte = ev.target.closest('.fiche');
   if (!carte) return;
+  if (carte.dataset.commun) {   // fiche déjà au catalogue : corriger, retirer ou remettre (rien n'est effacé)
+    const f = approuvees.find((x) => x.id === carte.dataset.commun), b = ev.target.closest('button');
+    if (!f || !b) return;
+    b.disabled = true;
+    const r = 'enregistrer' in b.dataset ? await sb.rpc('modifier_fiche_commune', { p_id: f.id, p_data: ficheCorrigee(carte, f), p_statut: null })
+      : await sb.rpc('modifier_fiche_commune', { p_id: f.id, p_data: null, p_statut: 'retirer' in b.dataset ? 'retiree' : 'approuvee' });
+    if (r.error) { etat(`Erreur : ${r.error.message}`); b.disabled = false; return; }
+    etat('enregistrer' in b.dataset ? 'Fiche corrigée.' : 'retirer' in b.dataset ? 'Fiche retirée du catalogue.' : 'Fiche remise au catalogue.');
+    await chargerApprouvees(); rendre();
+    return;
+  }
   const p = propositions.find((x) => x.id === carte.dataset.id);
   if (!p) return;
   if (ev.target.matches('input[type=checkbox]')) {
@@ -171,12 +219,14 @@ $('#grille').addEventListener('click', async (ev) => {
   await charger();
 });
 
-document.querySelectorAll('[data-filtre]').forEach((b) => b.onclick = () => {
+document.querySelectorAll('[data-filtre]').forEach((b) => b.onclick = async () => {
+  if (!sb) return;
   filtre = b.dataset.filtre;
   document.querySelectorAll('[data-filtre]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  if (filtre === 'approuvees') await chargerApprouvees();
   rendre();
 });
-$('#cocher').onclick = () => { visibles().forEach((p) => coches.add(p.id)); rendre(); };
+$('#cocher').onclick = () => { if (filtre === 'approuvees') return; visibles().forEach((p) => coches.add(p.id)); rendre(); };
 $('#decocher').onclick = () => { coches.clear(); rendre(); };
 $('#approuver').onclick = async () => {
   const ids = [...coches];
