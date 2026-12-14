@@ -2881,7 +2881,10 @@ function cleBanniere(txt) {
 /** Succursales d'une bannière à moins de 100 km du point de départ (OpenStreetMap / Overpass, lecture seule). */
 async function succursalesProches(txt, o) {
   const motif = txt.replace(/[.*+?^${}()|[\]\\"]/g, '\\$&');
-  const autour = `(around:100000,${o.lat},${o.lng})`;
+  // Confidentialité : le point envoyé à OpenStreetMap est arrondi à 2 décimales (environ 1 km). Le rayon est de 100 km,
+  // donc les résultats ne changent pas ; le tri par distance se fait ensuite sur l'appareil, avec le point exact.
+  const flou = (x) => (Math.round(Number(x) * 100) / 100).toFixed(2);
+  const autour = `(around:100000,${flou(o.lat)},${flou(o.lng)})`;
   const requete = `[out:json][timeout:25];(nwr["shop"]["name"~"^${motif}",i]${autour};nwr["shop"]["brand"~"^${motif}",i]${autour};`
     + `nwr["amenity"="pharmacy"]["name"~"^${motif}",i]${autour};nwr["amenity"="pharmacy"]["brand"~"^${motif}",i]${autour};);out center tags;`;
   // Serveur principal, puis un miroir (12 s chacun au plus) ; sinon, recherche de secours par Nominatim
@@ -2918,7 +2921,7 @@ async function succursalesNominatim(txt, o) {
     if (i) await new Promise((ok) => setTimeout(ok, 1100));
     const dLng = delta * 1.4;
     const p = new URLSearchParams({ q: txt, format: 'jsonv2', addressdetails: 1, limit: 40, countrycodes: 'ca', bounded: 1,
-      viewbox: `${o.lng - dLng},${o.lat + delta},${o.lng + dLng},${o.lat - delta}` });
+      viewbox: `${(o.lng - dLng).toFixed(1)},${(o.lat + delta).toFixed(1)},${(o.lng + dLng).toFixed(1)},${(o.lat - delta).toFixed(1)}` });   // boîte arrondie : le centre exact n'est pas envoyé
     const r = await fetch(`https://nominatim.openstreetmap.org/search?${p}`);
     if (!r.ok) { if (vus.size) break; throw new Error('Carte indisponible'); }
     for (const x of await r.json()) {
