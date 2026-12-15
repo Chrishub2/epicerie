@@ -2787,7 +2787,17 @@ async function origineMagasins() {
   } catch { return null; }
 }
 
-function vueMagasins(v) {
+function vueMagasins(v, force = false) {
+  // Saisie en cours (bannière ou secteur) : on ne redessine pas l'écran, sinon le champ se ferme
+  // pendant que les prix se mettent à jour. L'écran se redessine quand le champ est quitté.
+  const champ = document.activeElement;
+  if (!force && champ && v.contains(champ) && (champ.id === 'mBan' || champ.id === 'cpCode')) {
+    if (!champ.dataset.attente) {
+      champ.dataset.attente = '1';
+      champ.addEventListener('blur', () => setTimeout(() => { if (onglet === 'magasins' && document.body.contains(v)) vueMagasins(v); }, 0), { once: true });
+    }
+    return;
+  }
   const e = S.get();
   const tri = lireLocal(CLE_TRI_MAG) === 'banniere' ? 'banniere' : 'proximite';
   const orig = lireLocal(CLE_ORIGINE_MAG);
@@ -2860,7 +2870,7 @@ function vueMagasins(v) {
   if (!orig) origineMagasins().then((o) => { if (o && document.body.contains(v)) vueMagasins(v); });
   completerCoordonnees();
 
-  $$('[data-tri]', v).forEach((b) => b.onclick = () => { ecrireLocal(CLE_TRI_MAG, b.dataset.tri); vueMagasins(v); });
+  $$('[data-tri]', v).forEach((b) => b.onclick = () => { ecrireLocal(CLE_TRI_MAG, b.dataset.tri); vueMagasins(v, true); });
   $('#cpAjout', v).onclick = () => {
     const s = secteurDe($('#cpCode', v).value); if (!s) return;
     if (e.codesPostaux.some((c) => c.code === s.code || (!estFsa(c.code) && memeVille(c.code, s.code)))) { toast('Déjà là'); return; }
@@ -2891,7 +2901,7 @@ function vueMagasins(v) {
       + (res.length ? `<p class="doux" style="font-size:13px;margin:8px 0 0">${res.length} à moins de 100 km · ${Math.min(montres, res.length)} plus proches${res.length > montres ? ' · <a href="#" id="mPlus">Voir 10 de plus</a>' : ''}</p>` : '');
     const plus = $('#mPlus', zone);
     if (plus) plus.onclick = (ev) => { ev.preventDefault(); rechMag.montres += 10; montrer(); };
-    $$('[data-ajmag]', zone).forEach((b) => b.onclick = async () => { b.disabled = true; await ajouterSuccursale(res[Number(b.dataset.ajmag)]); montrer(); });
+    $$('[data-ajmag]', zone).forEach((b) => b.onclick = async () => { b.disabled = true; document.activeElement?.blur(); await ajouterSuccursale(res[Number(b.dataset.ajmag)]); montrer(); });
   };
   // Message d'état (recherche en cours, rien trouvé…) gardé dans rechMag : il survit à un nouvel affichage de l'écran
   const message = (html) => { rechMag.message = html; const z = document.getElementById('mResultats'); if (z) z.innerHTML = html; };
