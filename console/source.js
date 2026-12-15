@@ -6,6 +6,7 @@
 // - Écrit (étape C4) seulement via ecrire_objet : contrôle de version, historique, source « console ».
 // =====================================================================
 import { SUPABASE_URL, SUPABASE_CLE_PUBLIQUE, SUPABASE_JS } from '../config.js';
+import { fetchPlafonne } from '../plafond-trafic.js';
 
 /** type en base → collection de l'état (même correspondance que app/sync.js). */
 export const COLLECTIONS = {
@@ -52,7 +53,8 @@ export class SourceSupabase {
   async connecter() {
     const { createClient } = await import(SUPABASE_JS);
     // Mêmes options que l'app : la session enregistrée par l'app sur ce navigateur est réutilisée.
-    this.sb = createClient(SUPABASE_URL, SUPABASE_CLE_PUBLIQUE, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+    this.sb = createClient(SUPABASE_URL, SUPABASE_CLE_PUBLIQUE, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+      global: { fetch: fetchPlafonne() } });   // même plafond quotidien que l'app (plafond-trafic.js)
     const { data } = await this.sb.auth.getSession();
     return data.session;
   }

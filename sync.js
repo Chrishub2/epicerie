@@ -11,6 +11,7 @@
 import * as S from './store.js';
 import { toast } from './ui.js';
 import { SUPABASE_URL, SUPABASE_CLE_PUBLIQUE, SUPABASE_JS } from './config.js';
+import { fetchPlafonne } from './plafond-trafic.js';
 import { versionActuelle } from './maj.js';
 import { envoyerParPaquets, lireParPaquets, filtreApres, clePrix, SOURCES_RAFRAICHIES, fusionner3 } from './envoi.js';
 import * as Commun from './commun.js';
@@ -100,7 +101,8 @@ export async function initialiser() {
   lireCommunLocal().then(signaler).catch(() => {});   // v182 : le catalogue commun déjà reçu sert aussi hors ligne
   try {
     const { createClient } = await import(SUPABASE_JS);
-    sb = createClient(SUPABASE_URL, SUPABASE_CLE_PUBLIQUE, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+    sb = createClient(SUPABASE_URL, SUPABASE_CLE_PUBLIQUE, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+      global: { fetch: fetchPlafonne({ surPlafond: () => toast('Limite de téléchargement du jour atteinte : la synchro reprend demain') }) } });
   } catch {
     return; // hors ligne au premier lancement : on réessaiera plus tard
   }
@@ -703,8 +705,20 @@ export async function photosPro() {
     if (error) return null;
     const chemins = data.filter((l) => l.statut === 'approuvee' && l.image_chemin).map((l) => l.image_chemin);
     if (chemins.length) {
-      const { data: urls } = await sb.storage.from('photos').createSignedUrls(chemins, 365 * 24 * 3600);
-      const parChemin = new Map((urls || []).filter((u) => u.signedUrl).map((u) => [u.path, u.signedUrl]));
+      // Adresses gardées d'une ouverture à l'autre : une nouvelle adresse à chaque ouverture empêchait le téléphone
+      // de garder l'image et la faisait retélécharger au complet (plafond de trafic, 2026-12-15).
+      const CLE = 'epicerie.adressesPhotos', AN = 365 * 24 * 3600 * 1000, maintenant = Date.now();
+      let gardees = {};
+      try { gardees = JSON.parse(localStorage.getItem(CLE)) || {}; } catch { /* aucune */ }
+      const valides = (c) => gardees[c]?.url && gardees[c].exp - maintenant > 30 * 24 * 3600 * 1000;
+      const manquants = chemins.filter((c) => !valides(c));
+      if (manquants.length) {
+        const { data: urls } = await sb.storage.from('photos').createSignedUrls(manquants, AN / 1000);
+        (urls || []).filter((u) => u.signedUrl).forEach((u) => { gardees[u.path] = { url: u.signedUrl, exp: maintenant + AN }; });
+        const garder = Object.fromEntries(chemins.filter((c) => gardees[c]).map((c) => [c, gardees[c]]));
+        try { localStorage.setItem(CLE, JSON.stringify(garder)); } catch { /* stockage indisponible */ }
+      }
+      const parChemin = new Map(chemins.filter((c) => gardees[c]?.url).map((c) => [c, gardees[c].url]));
       data.forEach((l) => { if (l.image_chemin && parChemin.has(l.image_chemin)) l.source_url = parChemin.get(l.image_chemin); });
     }
     return data;
