@@ -392,3 +392,8 @@ input.champ { width: 260px; }
 .tdb-chantier.alerte .nom { color: var(--erreur); }
 .tdb-chantier .puce-alerte { font: 600 11px var(--police); color: var(--erreur); background: var(--erreur-doux); border-radius: 4px; padding: 1px 6px; margin-left: 6px; }
 @media (max-width: 900px) { .tdb-progression, .tdb-colonnes { grid-template-columns: minmax(0, 1fr); } .tdb-anneau { margin: 0 auto; } }
+
+/* Complétion du nom de ville (completion-ville.js) */
+.villes-sugg { display: grid; gap: 4px; margin-top: 6px; max-width: 520px; }
+.villes-sugg .ville-sugg { width: 100%; text-align: left; }
+.villes-sugg .ville-sugg small { opacity: .65; font-weight: 400; margin-left: 4px; }

@@ -2,6 +2,7 @@
 // Épicerie — application principale (mode démo)
 // =====================================================================
 import { estFsa, secteurDe, memeVille, enSecteur } from './secteurs.js';
+import { brancherCompletionVille } from './completion-ville.js';
 import { appliquerRegistre } from './bannieres-registre.js';
 import * as S from './store.js';
 import { $, $$, esc, argent, texteOffre, ouvrirModale, fermerModale, offresArticle, meilleureOffre, libelleUnitaire, brancherPrixCommuns,
@@ -2761,6 +2762,7 @@ const lienMaps = (m) => `https://www.google.com/maps/search/?api=1&query=${encod
 // proche à la plus loin ; Secteurs tout en bas.
 const CLE_TRI_MAG = 'epicerie.triMagasins', CLE_ORIGINE_MAG = 'epicerie.origineMagasins';
 const rechMag = { txt: '', saisie: null, res: [], montres: 10, message: '' };
+let saisieSecteur = '';   // texte du champ Secteurs, gardé si l'écran se redessine
 const lireLocal = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const ecrireLocal = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sans effet */ } };
 function distanceKm(a, b) {
@@ -2833,7 +2835,8 @@ function vueMagasins(v, force = false) {
       <div id="mResultats"></div></div>
     <div class="carte"><h2>Secteurs</h2>
       <div>${e.codesPostaux.map((c) => `<span class="pastille" style="font-size:13px;padding:4px 10px">${estFsa(c.code) ? `${esc(c.code)} · ${esc(c.libelle)}` : esc(c.libelle || c.code)} <a href="#" data-supcp="${esc(c.code)}" aria-label="Retirer">✕</a></span>`).join(' ')}</div>
-      <div class="rang" style="margin-top:8px"><input id="cpCode" class="grandir" placeholder="Ville ou code postal (ex. Beloeil, J3X)"><button class="btn sec" id="cpAjout">Ajouter</button></div></div>`;
+      <div class="rang" style="margin-top:8px"><input id="cpCode" class="grandir" placeholder="Ville ou code postal (ex. Beloeil, J3X)" autocomplete="off" value="${esc(saisieSecteur)}"><button class="btn sec" id="cpAjout">Ajouter</button></div>
+      <div id="cpVilles" class="villes-sugg" hidden></div></div>`;
 
   // Point de départ : affiché, et situé au besoin (première fois) ; les distances apparaissent alors
   const autour = () => {
@@ -2874,8 +2877,13 @@ function vueMagasins(v, force = false) {
   $('#cpAjout', v).onclick = () => {
     const s = secteurDe($('#cpCode', v).value); if (!s) return;
     if (e.codesPostaux.some((c) => c.code === s.code || (!estFsa(c.code) && memeVille(c.code, s.code)))) { toast('Déjà là'); return; }
+    saisieSecteur = '';
     S.maj((x) => x.codesPostaux.push(s));
   };
+  // Nom de ville complété à partir de la liste officielle des municipalités (gardée dans l'app)
+  $('#cpCode', v).addEventListener('input', () => { saisieSecteur = $('#cpCode', v).value; });
+  $('#cpCode', v).onkeydown = (ev) => { if (ev.key === 'Enter') $('#cpAjout', v).click(); };
+  brancherCompletionVille($('#cpCode', v), $('#cpVilles', v));
   $$('[data-supcp]', v).forEach((a) => a.onclick = (ev) => {
     ev.preventDefault();
     S.maj((x) => { x.codesPostaux = x.codesPostaux.filter((c) => c.code !== a.dataset.supcp); });

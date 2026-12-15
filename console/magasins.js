@@ -8,6 +8,7 @@
 import { BANNIERES } from '../demo-data.js';
 import { appliquerRegistre } from '../bannieres-registre.js';
 import { estFsa, fsaDe, secteurDe, villeAdresse, memeVille, enSecteur } from '../secteurs.js';
+import { brancherCompletionVille } from '../completion-ville.js';
 export { secteurDe, villeAdresse, memeVille, enSecteur };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -94,11 +95,12 @@ export function vueMagasins(t, ctx) {
         <div class="mg-zone">
         <div class="mg-rang">
           <select class="champ" id="mgBan">${bans().map(([k, b]) => `<option value="${k}" ${k === ui.ban ? 'selected' : ''}>${esc(b.nom)}</option>`).join('')}</select>
-          <input class="champ" id="mgVille" placeholder="Ville ou code postal (ex. Varennes, J3X)" value="${esc(ui.ville)}">
+          <input class="champ" id="mgVille" placeholder="Ville ou code postal (ex. Varennes, J3X)" autocomplete="off" value="${esc(ui.ville)}">
           <button class="btn principal" id="mgChercher">🔎 Chercher</button>
           <button class="btn" id="mgAuto" title="Toutes les bannières autour de cette ville : une liste à cocher">✨ Auto</button>
           <select class="champ" id="mgRayon" title="Rayon de la recherche Auto">${[10, 15, 25, 40].map((k) => `<option value="${k}" ${k === (ui.rayon || RAYON_KM) ? 'selected' : ''}>${k} km</option>`).join('')}</select>
           <button class="btn" id="mgMain">✎ Ajouter à la main</button></div>
+        <div id="mgVilles" class="villes-sugg" hidden></div>
         <div class="mg-res" id="mgRes">${ui.message ? `<p class="muet">${esc(ui.message)}</p>` : ''}${(ui.resultats || []).map((r, i) => `<div>
           <span><b>${esc(r.nom)}</b><br><span class="muet">${esc(r.adresse)}</span></span>${r.km != null ? `<span class="muet" style="white-space:nowrap">${r.km.toFixed(1).replace('.', ',')} km</span>` : ''}
           ${E.magasins.some((m) => m.adresse === r.adresse) ? '<span class="badge ok">déjà ajoutée</span>' : `<button class="btn petit principal" data-ajres="${i}">Ajouter</button>`}</div>`).join('')}</div>
@@ -126,7 +128,8 @@ export function vueMagasins(t, ctx) {
       <div class="panneau"><h2>Secteurs</h2>
         <p class="muet" style="margin:0 0 10px">Où tu magasines. Une <b>ville</b> couvre toutes ses succursales, peu importe leur code postal ; un code postal (ex. J3H) reste possible. Le téléphone regroupe tes magasins par secteur.</p>
         <div>${E.codesPostaux.map((c) => `<span class="mg-cp">${estFsa(c.code) ? `<b class="mono">${esc(c.code)}</b> ${esc(c.libelle)}` : `<b>${esc(c.libelle || c.code)}</b>`} <span class="muet">· ${E.magasins.filter((m) => enSecteur(m, c)).length}</span> <button class="bouton-icone" data-supcp="${esc(c.code)}" title="Retirer">✕</button></span>`).join('') || '<span class="muet">Aucun.</span>'}</div>
-        <div class="mg-rang" style="margin-top:6px"><input class="champ" id="mgCp" placeholder="Ville ou code postal (ex. Mont-Saint-Hilaire, J3H)" style="width:340px"><button class="btn" id="mgCpAjout">Ajouter</button></div></div>
+        <div class="mg-rang" style="margin-top:6px"><input class="champ" id="mgCp" placeholder="Ville ou code postal (ex. Mont-Saint-Hilaire, J3H)" autocomplete="off" style="width:340px"><button class="btn" id="mgCpAjout">Ajouter</button></div>
+        <div id="mgCpVilles" class="villes-sugg" hidden style="max-width:420px"></div></div>
 
       <div class="panneau"><h2>Références marchand</h2>${blocReferences(E)}</div>
     </div></div>`;
@@ -322,6 +325,9 @@ export function vueMagasins(t, ctx) {
     ajouterMagasin({ banniere: g.banniere, nom: `${nomBan(g.banniere)} ${ville.trim()}`, codePostal: fsaDe(g.adresse), adresse: g.adresse || '', ville: ville.trim() });
   });
   $('#mgCp').onkeydown = (ev) => { if (ev.key === 'Enter') $('#mgCpAjout').click(); };
+  // Nom de ville complété à partir de la liste officielle des municipalités (gardée localement)
+  brancherCompletionVille($('#mgVille'), $('#mgVilles'), { classe: 'btn' });
+  brancherCompletionVille($('#mgCp'), $('#mgCpVilles'), { classe: 'btn' });
   $('#mgCpAjout').onclick = async () => {
     const s = secteurDe($('#mgCp').value);
     if (!s) { ctx.note('Entre une ville (ex. Mont-Saint-Hilaire) ou un code postal (ex. J3H).'); return; }
