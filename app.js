@@ -2838,7 +2838,9 @@ function vueMagasins(v, force = false) {
   if (tri === 'banniere') {
     const groupes = new Map();
     for (const x of mags) { const k = x.m.banniere || '?'; if (!groupes.has(k)) groupes.set(k, []); groupes.get(k).push(x); }
-    for (const [k, g] of groupes) liste += `<h3 class="titre-cp">${esc(nomBanniere(k))} (${g.length})</h3>${g.map(ligne).join('')}`;
+    // v196 : bannières en ordre alphabétique
+    const ordre = [...groupes].sort(([a], [b]) => nomBanniere(a).localeCompare(nomBanniere(b), 'fr', { sensitivity: 'base' }));
+    for (const [k, g] of ordre) liste += `<h3 class="titre-cp">${esc(nomBanniere(k))} (${g.length})</h3>${g.map(ligne).join('')}`;
   } else liste = mags.map(ligne).join('');
   v.innerHTML = `<h2 style="margin-top:0">Mes magasins</h2>
     <div class="seg-tri" role="group" aria-label="Affichage"><button data-tri="proximite" class="${tri === 'proximite' ? 'actif' : ''}">Par proximité</button><button data-tri="banniere" class="${tri === 'banniere' ? 'actif' : ''}">Par bannière</button></div>

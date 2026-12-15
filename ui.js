@@ -388,8 +388,8 @@ export function nomOffre(o) { return o.magasinNom || nomBanniereVille(o.banniere
 
 export { libelleUnitaire };
 
-/** Petite notification en bas d'écran, avec ✕ pour la fermer.
- *  Courte (« Lait ajouté ») : disparaît seule après 2,6 s. Longue : reste jusqu'au ✕ (demande de Chris, 23 nov. 2026 : pas le temps de la lire). */
+/** Petite notification en bas d'écran.
+ *  v196 (demande de Chris, 14 déc. 2026) : toute note reste 0,5 s puis s'efface en fondu ; plus de ✕ à toucher. */
 export function toast(msg) {
   let pile = document.getElementById('pileNotes');
   if (!pile) {
@@ -400,20 +400,11 @@ export function toast(msg) {
   }
   const t = document.createElement('div');
   t.setAttribute('role', 'status');
-  t.style.cssText = 'display:flex;align-items:flex-start;gap:6px;background:#1d2320;color:#fff;padding:8px 6px 8px 14px;border-radius:10px;font-size:14px;line-height:1.35;box-shadow:0 4px 14px rgba(0,0,0,.3)';
-  const texte = document.createElement('span');
-  texte.textContent = msg;
-  texte.style.cssText = 'flex:1;padding-top:3px';
-  const x = document.createElement('button');
-  x.type = 'button';
-  x.textContent = '✕';
-  x.setAttribute('aria-label', 'Fermer la note');
-  x.style.cssText = 'flex:none;width:32px;height:28px;border:0;border-radius:8px;background:rgba(255,255,255,.15);color:#fff;font-size:15px;cursor:pointer';
-  x.onclick = () => t.remove();
-  t.append(texte, x);
+  t.style.cssText = 'background:#1d2320;color:#fff;padding:8px 14px;border-radius:10px;font-size:14px;line-height:1.35;box-shadow:0 4px 14px rgba(0,0,0,.3);pointer-events:none;transition:opacity .4s ease';
+  t.textContent = msg;
   pile.appendChild(t);
   while (pile.children.length > 3) pile.firstChild.remove();
-  if (String(msg).length <= 40) setTimeout(() => t.remove(), 2600);
+  setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 400); }, 500);
 }
 
 /**

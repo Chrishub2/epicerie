@@ -5,7 +5,7 @@
 // =====================================================================
 import * as S from './store.js';
 import { $, $$, esc, argent, ouvrirModale, fermerModale, meilleureOffre, toast } from './ui.js';
-import { prendrePhoto, lireTexte, lireRecetteIA, lireTitreLivre } from './ocr.js';
+import { prendrePhoto, lireTexte, lireRecetteIA } from './ocr.js';
 import { retoucher } from './retouche.js';
 import { trouverArticle, assurerArticle, ajouterALaListe, sansAccents, rechercherNouvelle } from './app.js';
 import { analyserIngredient, ligneIngredient, lisible, ingredientsDuTexte, motsContenus } from './ingredients.js';
@@ -41,7 +41,9 @@ export function vueRecettes(v) {
     { livre: null, recettes: e.recettes.filter((r) => !r.livreId || !livres.some((l) => l.id === r.livreId)) }]
     .filter((g) => g.recettes.length);
   for (const g of groupes) {
-    html += `<details class="groupe-livre" open><summary>${g.livre?.photoId ? `<div class="vignettes vig-livre" data-ph="${g.livre.photoId}"></div>` : '<span>📖</span>'}<span class="grandir">${esc(g.livre ? g.livre.nom : 'Sans livre')}</span><span class="doux">${g.recettes.length} recette(s)</span></summary>
+    // v196 : plus d'image de couverture ; le nom du livre se modifie au crayon
+    html += `<details class="groupe-livre" open><summary><span>📖</span><span class="grandir" data-nomlivre="${g.livre?.id || ''}">${esc(g.livre ? g.livre.nom : 'Sans livre')}</span><span class="doux">${g.recettes.length} recette(s)</span>${
+      g.livre ? `<button class="icone livre-crayon" data-renlivre="${g.livre.id}" aria-label="Modifier le nom du livre">✎</button>` : ''}</summary>
       ${g.recettes.map((r) => `<div class="item recette" data-r="${r.id}">
         ${r.photoPlatId ? `<div class="vignettes vig-recette" data-ph="${r.photoPlatId}"></div>` : '<span class="vignette" style="display:grid;place-items:center">🍲</span>'}
         <div class="grandir"><div class="nom">${esc(r.titre)}</div>
@@ -49,9 +51,37 @@ export function vueRecettes(v) {
         <button class="btn" data-ajout style="padding:6px 10px">+ Liste</button>
         <button class="icone" data-edit aria-label="Modifier">✎</button></div>`).join('')}</details>`;
   }
+  // v196 : l'écran se redessine à chaque changement (ex. prix mis à jour un à un) ; les photos déjà affichées sont
+  // gardées telles quelles au lieu d'être relues, sinon elles disparaissent et reviennent (scintillement).
+  const dejaLa = new Map();
+  $$('[data-ph]', v).forEach((el) => { const f = el.querySelector('figure'); if (f && !dejaLa.has(el.dataset.ph)) dejaLa.set(el.dataset.ph, f); });
   v.innerHTML = html;
   $('#nouvRecette').onclick = () => editeur();
-  $$('[data-ph]', v).forEach((el) => afficherPhoto({ id: el.dataset.ph, type: 'recette', note: '' }, el));
+  $$('[data-ph]', v).forEach((el) => {
+    const f = dejaLa.get(el.dataset.ph);
+    if (f) { el.appendChild(f); dejaLa.delete(el.dataset.ph); } else afficherPhoto({ id: el.dataset.ph, type: 'recette', note: '' }, el);
+  });
+  // Nom du livre : ✎ → champ en place ; Entrée ou sortie du champ = enregistré, Échap = annulé
+  $$('[data-renlivre]', v).forEach((b) => b.onclick = (ev) => {
+    ev.preventDefault(); ev.stopPropagation();
+    const id = b.dataset.renlivre;
+    const nomEl = v.querySelector(`[data-nomlivre="${id}"]`);
+    const livre = (S.get().livres || []).find((l) => l.id === id);
+    if (!nomEl || !livre) return;
+    nomEl.innerHTML = `<input class="livre-nom-champ" value="${esc(livre.nom)}" aria-label="Nom du livre">`;
+    const inp = nomEl.querySelector('input');
+    let fini = false;
+    const finir = (garder) => {
+      if (fini) return; fini = true;
+      const nom = inp.value.trim();
+      if (garder && nom && nom !== livre.nom) S.maj((x) => { const l = (x.livres || []).find((y) => y.id === id); if (l) l.nom = nom; });
+      else nomEl.textContent = livre.nom;
+    };
+    ['click', 'keyup'].forEach((t) => inp.addEventListener(t, (e2) => e2.preventDefault()));   // pas de repli du groupe
+    inp.addEventListener('keydown', (e2) => { if (e2.key === 'Enter') { e2.preventDefault(); finir(true); } else if (e2.key === 'Escape') finir(false); else if (e2.key === ' ') e2.stopPropagation(); });
+    inp.addEventListener('blur', () => finir(true));
+    inp.focus(); inp.select();
+  });
   $$('[data-r]', v).forEach((el) => {
     const r = e.recettes.find((x) => x.id === el.dataset.r);
     el.querySelector('[data-ajout]').onclick = () => choisir(r);
@@ -108,8 +138,7 @@ function editeur(existante = null) {
       <div id="rPlatChoix"></div></div>
     <div class="etape"><b>4. Livre</b> <span class="doux">(s'il y a lieu)</span>
       <select id="rLivre" style="margin-top:6px"><option value="">— Aucun livre —</option>${livres.map((l) => `<option value="${l.id}" ${r.livreId === l.id ? 'selected' : ''}>${esc(l.nom)}</option>`).join('')}<option value="+">+ Nouveau livre…</option></select>
-      <div class="rang cache" id="rNouveauLivre" style="margin-top:6px"><input id="rLivreNom" class="grandir" placeholder="Nom du livre"><button class="btn sec" id="rCouverture">📷 Couverture</button></div>
-      <div class="doux" id="rLivreEtat"></div><div id="rLivreChoix"></div></div>
+      <div class="rang cache" id="rNouveauLivre" style="margin-top:6px"><input id="rLivreNom" class="grandir" placeholder="Nom du livre"></div></div>
     <button class="btn" id="rSuivant" style="width:100%;margin-top:8px">Choisir les ingrédients à acheter →</button>
     ${existante ? `<button class="btn sec" id="rNettoyer" style="width:100%;margin-top:8px">🧹 Retirer de ma liste les ingrédients de cette recette</button>
       <button class="btn danger" id="rSup" style="width:100%;margin-top:8px">Supprimer la recette</button>` : ''}`, (c) => {
@@ -164,20 +193,8 @@ function editeur(existante = null) {
       r.photoPlatId = await photoRetouchee(blob, 'plat', $('#rPlatChoix', c));
       $('#rPlatEtat', c).textContent = '✓ photo gardée';
     };
-    // ④ Livre : existant, nouveau tapé, ou couverture photographiée (titre lu par l'IA)
+    // ④ Livre : existant ou nouveau tapé (v196 : plus de photo de couverture)
     $('#rLivre', c).onchange = () => $('#rNouveauLivre', c).classList.toggle('cache', $('#rLivre', c).value !== '+');
-    $('#rCouverture', c).onclick = async () => {
-      const blob = await prendrePhoto(); if (!blob) return;
-      r.photoLivreId = await photoRetouchee(blob, 'livre', $('#rLivreChoix', c));
-      if (!navigator.onLine) { $('#rLivreEtat', c).textContent = '📵 Pas de réseau : tape le titre.'; return; }
-      try {
-        const lu = await lireTitreLivre(blob, (m) => { $('#rLivreEtat', c).textContent = m; });
-        $('#rLivreNom', c).value = lu.titre;
-        $('#rLivreEtat', c).textContent = lu.titre
-          ? `✓ Titre lu ${lu.source === 'ia' ? 'par l\'IA' : 'sur le téléphone (vérifie-le)'}${lu.auteur ? ` · ${lu.auteur}` : ''}.`
-          : 'Titre non lu : tape-le.';
-      } catch { $('#rLivreEtat', c).textContent = 'Titre non lu : tape-le.'; }
-    };
     $('#rSup', c)?.addEventListener('click', () => {
       if (confirm(`Supprimer la recette « ${r.titre} » ?`)) { S.maj((x) => { x.recettes = x.recettes.filter((y) => y.id !== r.id); }); fermerModale(); }
     });
@@ -199,12 +216,12 @@ function editeur(existante = null) {
           const nom = $('#rLivreNom', c).value.trim();
           const exist = nom && x.livres.find((l) => sansAccents(l.nom) === sansAccents(nom)); // même livre → même groupe
           livreId = exist ? exist.id : nom ? S.uid('lv') : '';
-          if (nom && !exist) x.livres.push({ id: livreId, nom, photoId: r.photoLivreId || null });
+          if (nom && !exist) x.livres.push({ id: livreId, nom });
         }
         r.livreId = livreId || null;
         const i = x.recettes.findIndex((y) => y.id === r.id);
         if (i >= 0) x.recettes[i] = r; else x.recettes.unshift(r);
-        for (const [pid, type] of [[r.photoPlatId, 'recette'], [r.photoLivreId, 'livre']]) {
+        for (const [pid, type] of [[r.photoPlatId, 'recette']]) {
           if (pid && !x.photos.some((p) => p.id === pid)) x.photos.push({ id: pid, type, articleId: null, date: new Date().toISOString(), prise_par: x.utilisateur, note: r.titre });
         }
       });
