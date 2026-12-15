@@ -415,3 +415,30 @@ export function toast(msg) {
   while (pile.children.length > 3) pile.firstChild.remove();
   if (String(msg).length <= 40) setTimeout(() => t.remove(), 2600);
 }
+
+/**
+ * v195 : rangée qui défile de côté → on la déplace à la souris, avec une main (comme au doigt sur le téléphone).
+ * Un glissé de plus de 5 px n'est pas un clic : le bouton sous la souris n'est pas activé.
+ * Branché une seule fois par élément.
+ */
+export function glisserALaMain(el) {
+  if (!el || el.dataset.main) return;
+  el.dataset.main = '1';
+  el.classList.add('a-la-main');
+  let depart = null, glisse = false;
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || el.scrollWidth <= el.clientWidth) return;
+    depart = { x: e.clientX, gauche: el.scrollLeft }; glisse = false;
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!depart) return;
+    const dx = e.clientX - depart.x;
+    if (!glisse && Math.abs(dx) > 5) { glisse = true; el.classList.add('en-main'); try { el.setPointerCapture(e.pointerId); } catch { /* sans effet */ } }
+    if (glisse) el.scrollLeft = depart.gauche - dx;
+  });
+  const fin = () => { depart = null; el.classList.toggle('en-main', false); };
+  el.addEventListener('pointerup', fin);
+  el.addEventListener('pointercancel', fin);
+  // Le clic qui suit un glissé est avalé (sinon on changerait d'onglet en lâchant la souris)
+  el.addEventListener('click', (e) => { if (glisse) { e.stopPropagation(); e.preventDefault(); glisse = false; } }, true);
+}

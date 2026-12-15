@@ -135,6 +135,8 @@ body.saisie-active nav.onglets { opacity: .25; pointer-events: none; }
 .puces-mag button { font: inherit; font-size: 12px; padding: 5px 2px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--entete-puce-bord, rgba(255,255,255,.45)); background: transparent; color: inherit;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.a-la-main { cursor: grab; }
+.a-la-main.en-main, .a-la-main.en-main * { cursor: grabbing; user-select: none; }
 .puces-mag button.actif { background: var(--entete-puce-actif, #fff); color: var(--entete-puce-actif-texte, #0f3d27);
   border-color: var(--entete-puce-actif, #fff); font-weight: 700; }
 /* Prépa. : puces cachées en descendant (la marge garde la page en place) */
@@ -271,7 +273,8 @@ table.prep-t { border-collapse: separate; border-spacing: 0; table-layout: fixed
 .prep.photo:not(.seule) .bascule .lib { display: none; }
 .p-deal { width: 100%; font: inherit; font-size: 12px; font-weight: 700; padding: 6px 0; border-radius: 8px; cursor: pointer;
   border: 1px solid var(--accent); background: transparent; color: var(--accent); }
-.p-tot { font-size: 11px; font-weight: 700; color: var(--texte); margin-bottom: 3px; white-space: nowrap; }
+.p-tot { font-size: 11px; line-height: 14px; min-height: 14px; font-weight: 700; color: var(--texte); margin-bottom: 3px; white-space: nowrap; }
+.prep-t thead .logo { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
 .p-eco { font-size: 10px; color: var(--vert); margin-top: 3px; min-height: 13px; white-space: nowrap; }
 .prep-t .logo { font-size: 10px; padding: 3px 5px; }
 .p-ajban { width: 28px; height: 28px; border-radius: 50%; border: 1px dashed var(--doux); background: none; color: var(--doux); font-size: 16px; cursor: pointer; }
@@ -726,6 +729,13 @@ table.matrice td.cher { background: var(--rouge-fond); color: var(--rouge); }
 .mag-km small { display: block; font-weight: 400; font-size: 11px; color: var(--doux); }
 .mag-deja { flex: none; font-size: 13px; color: var(--vert); font-weight: 700; }
 .villes-sugg { display: grid; gap: 4px; margin-top: 6px; }
+.mag-etape { font-size: 13px; color: var(--doux); margin: 0 0 8px; }
+.mag-etape b { color: var(--texte); }
+.bans-choix { display: flex; flex-wrap: wrap; gap: 6px; }
+.ban-choix { font: inherit; padding: 4px; border-radius: 10px; border: 2px solid transparent; background: none; cursor: pointer; line-height: 1; }
+.ban-choix .logo { font-size: 13px; padding: 5px 8px; }
+.ban-choix.choisie { border-color: var(--accent); background: var(--accent-doux); }
+.ban-choix.gris { cursor: not-allowed; color: var(--doux); background: var(--gris-fond); font-size: 12px; font-weight: 600; padding: 7px 9px; opacity: .6; }
 .villes-sugg .ville-sugg { width: 100%; text-align: left; }
 .villes-sugg .ville-sugg small { color: var(--doux, #777); font-weight: 400; margin-left: 4px; }
 .interrupteur { position: relative; width: 40px; height: 24px; flex: none; }

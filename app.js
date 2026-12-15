@@ -6,7 +6,7 @@ import { brancherCompletionVille } from './completion-ville.js';
 import { appliquerRegistre } from './bannieres-registre.js';
 import * as S from './store.js';
 import { $, $$, esc, argent, texteOffre, ouvrirModale, fermerModale, offresArticle, meilleureOffre, libelleUnitaire, brancherPrixCommuns,
-  libelleFin, joursRestants, nomBanniere, puce, toast, nomOffre, villeMagasin, logo, logoVille, logoMagasin, brancherSelecteurRayon, banniereActive, magasinsActifs, villesColonne } from './ui.js';
+  libelleFin, joursRestants, nomBanniere, puce, toast, nomOffre, villeMagasin, logo, logoVille, logoMagasin, brancherSelecteurRayon, banniereActive, magasinsActifs, glisserALaMain } from './ui.js';
 import { BANNIERES, BANNIERES_MAGASIN } from './demo-data.js';
 import { analyserOffre, analyserFormat, formatLisible, gtinVariantes, normaliser, prixComparable, conditionsOffre, declarerUnitesCompte } from './normalise.js';
 import { unitesDesFormats } from './format-standard.js';
@@ -1374,6 +1374,7 @@ function vueListe(v) {
   $('#totalListe').innerHTML = montant ? `<span>${montant}</span>${ecoTot > 0.004 ? `<span class="tl-eco" title="Économie totale">${SVG_ETIQ}−${argent(ecoTot)}</span>` : ''}` : '';
   $('#pucesMag').innerHTML = `<button class="${mode === 'prep' ? 'actif' : ''}" data-mode="prep">Prépa.</button>`
     + cols.map((b) => `<button class="${mode === b ? 'actif' : ''}" data-mode="${b}">${esc(nomBanniere(b))}</button>`).join('');
+  glisserALaMain($('#pucesMag'));
   $$('#pucesMag [data-mode]').forEach((b) => b.onclick = () => {
     if (b.dataset.mode === mode) return;
     modeChoisi = b.dataset.mode;
@@ -1421,10 +1422,10 @@ function vueListe(v) {
   h += `<thead><tr><th class="pc"><div class="pc-tete"><div class="bascules">${bascule('bPhoto', 'Photo', photo)}${bascule('bListe', 'Liste', seule)}</div>${nb}</div></th>`;
   if (!seule) {
     h += '<th><button class="p-deal" id="btnDeal" title="Tout au meilleur prix">Deal</button></th>';
-    // v141 : ville(s) sous la pastille, sauf une ville où la bannière a deux succursales
-    h += cols.map((b) => { const vs = villesColonne(b); return `<th><div class="p-tot">${tot[b] ? argent(tot[b]) : ''}</div>${logo(b)}${
-      vs.length ? `<span class="ville-col" title="${esc(vs.join(', '))}">${esc(vs.join(', '))}</span>` : ''}<div class="p-eco">${eco[b] > 0.004 ? `−${argent(eco[b])}` : ''}</div></th>`; }).join('');
-    h += '<th><button class="p-ajban" id="btnAjBan" aria-label="Ajouter une bannière">+</button></th>';
+    // v195 : plus de ville sous la pastille (choisie dans Magasins) ni de bouton « + » ; total et économie
+    // gardent leur hauteur même vides, pour que toutes les pastilles restent sur la même ligne
+    h += cols.map((b) => `<th><div class="p-tot">${tot[b] ? argent(tot[b]) : ''}</div>${logo(b)}<div class="p-eco">${eco[b] > 0.004 ? `−${argent(eco[b])}` : ''}</div></th>`).join('');
+    h += '<th></th>';
   }
   h += `</tr></thead></table></div><div class="prep-defile">${ouvrirTable()}<tbody>`;
 
@@ -1474,6 +1475,7 @@ function vueListe(v) {
   const tete = $('.prep-tete', v), corps = $('.prep-defile', v);
   if (xAvant) { corps.scrollLeft = xAvant; tete.scrollLeft = corps.scrollLeft; }
   corps.addEventListener('scroll', () => { if (tete.scrollLeft !== corps.scrollLeft) tete.scrollLeft = corps.scrollLeft; }, { passive: true });
+  glisserALaMain(tete);
   tete.addEventListener('scroll', () => { if (corps.scrollLeft !== tete.scrollLeft) corps.scrollLeft = tete.scrollLeft; }, { passive: true });
   majHautEntete();
 
@@ -1491,7 +1493,6 @@ function vueListe(v) {
     S.maj((x) => x.liste.forEach((li) => { if (cles[li.id]) li.magasinCible = cles[li.id]; }));
     toast('Tout au meilleur prix');
   });
-  $('#btnAjBan', v)?.addEventListener('click', () => allerOnglet('magasins'));
   brancherPresPC(v);
   brancherPlan(v);
   brancherBilan(v);
@@ -2761,8 +2762,25 @@ const lienMaps = (m) => `https://www.google.com/maps/search/?api=1&query=${encod
 // d'en noter) ; « Ajouter un magasin » : bannière tapée → succursales à moins de 100 km (OpenStreetMap), de la plus
 // proche à la plus loin ; Secteurs tout en bas.
 const CLE_TRI_MAG = 'epicerie.triMagasins', CLE_ORIGINE_MAG = 'epicerie.origineMagasins';
-const rechMag = { txt: '', saisie: null, res: [], montres: 10, message: '' };
-let saisieSecteur = '';   // texte du champ Secteurs, gardé si l'écran se redessine
+// v195 (maquette magasins-v3, accord de Chris 14 déc.) : on touche une bannière couverte, on tape la ville de départ,
+// les succursales s'affichent de la plus proche à la plus loin. Gardé seulement le temps de l'écran (un ajout le redessine).
+const rechMag = { ban: null, ville: '', res: [], montres: 10, message: '', cle: '' };
+// Bannières connues mais pas encore couvertes par l'app : montrées en gris, impossibles à choisir
+const BANNIERES_NON_COUVERTES = ['Marché Richelieu', 'Avril', 'Adonis', 'Rachelle-Béry', 'Loblaws', 'Bonichoix', 'Brunet', 'Proxim'];
+const villesSituees = new Map();   // ville → { lat, lng }, le temps de la session
+/** Situe une ville du Québec (OpenStreetMap / Nominatim, une requête par ville). */
+async function situerVille(ville) {
+  const k = sansAccents(ville).trim();
+  if (villesSituees.has(k)) return villesSituees.get(k);
+  try {
+    const p = new URLSearchParams({ q: `${ville}, Québec, Canada`, format: 'jsonv2', limit: 1, countrycodes: 'ca' });
+    const j = await (await fetch(`https://nominatim.openstreetmap.org/search?${p}`)).json();
+    if (!j[0]) return null;
+    const o = { nom: ville, lat: Number(j[0].lat), lng: Number(j[0].lon) };
+    villesSituees.set(k, o);
+    return o;
+  } catch { return null; }
+}
 const lireLocal = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const ecrireLocal = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sans effet */ } };
 function distanceKm(a, b) {
@@ -2793,7 +2811,7 @@ function vueMagasins(v, force = false) {
   // Saisie en cours (bannière ou secteur) : on ne redessine pas l'écran, sinon le champ se ferme
   // pendant que les prix se mettent à jour. L'écran se redessine quand le champ est quitté.
   const champ = document.activeElement;
-  if (!force && champ && v.contains(champ) && (champ.id === 'mBan' || champ.id === 'cpCode')) {
+  if (!force && champ && v.contains(champ) && champ.id === 'mVille') {
     if (!champ.dataset.attente) {
       champ.dataset.attente = '1';
       champ.addEventListener('blur', () => setTimeout(() => { if (onglet === 'magasins' && document.body.contains(v)) vueMagasins(v); }, 0), { once: true });
@@ -2801,7 +2819,7 @@ function vueMagasins(v, force = false) {
     return;
   }
   const e = S.get();
-  const tri = lireLocal(CLE_TRI_MAG) === 'banniere' ? 'banniere' : 'proximite';
+  const tri = lireLocal(CLE_TRI_MAG) === 'proximite' ? 'proximite' : 'banniere';   // v195 : par bannière par défaut
   const orig = lireLocal(CLE_ORIGINE_MAG);
   const mags = e.magasins.filter((m) => !m.retire).map((m) => ({ m, d: distanceKm(orig, m) }));
   const parDistance = (a, b) => (a.d ?? 1e9) - (b.d ?? 1e9) || a.m.nom.localeCompare(b.m.nom);
@@ -2830,18 +2848,17 @@ function vueMagasins(v, force = false) {
     ${liste || '<p class="doux">Aucun magasin. Ajoute-en un plus bas.</p>'}
     <h3 class="titre-cp" style="margin-top:22px">Ajouter un magasin</h3>
     <div class="carte">
-      <div class="rang"><input id="mBan" class="grandir" placeholder="Bannière (ex. IGA, Maxi, Costco)" autocomplete="off"><button class="btn" id="mChercher">Chercher</button></div>
-      <div class="doux" id="mAutour" style="font-size:13px;margin-top:8px"></div>
-      <div id="mResultats"></div></div>
-    <div class="carte"><h2>Secteurs</h2>
-      <div>${e.codesPostaux.map((c) => `<span class="pastille" style="font-size:13px;padding:4px 10px">${estFsa(c.code) ? `${esc(c.code)} · ${esc(c.libelle)}` : esc(c.libelle || c.code)} <a href="#" data-supcp="${esc(c.code)}" aria-label="Retirer">✕</a></span>`).join(' ')}</div>
-      <div class="rang" style="margin-top:8px"><input id="cpCode" class="grandir" placeholder="Ville ou code postal (ex. Beloeil, J3X)" autocomplete="off" value="${esc(saisieSecteur)}"><button class="btn sec" id="cpAjout">Ajouter</button></div>
-      <div id="cpVilles" class="villes-sugg" hidden></div></div>`;
+      <p class="mag-etape"><b>1.</b> Bannière</p>
+      <div class="bans-choix">${BANNIERES_MAGASIN.map((b) => `<button class="ban-choix ${rechMag.ban === b ? 'choisie' : ''}" data-chban="${b}" aria-pressed="${rechMag.ban === b}">${logo(b)}</button>`).join('')}${
+        BANNIERES_NON_COUVERTES.map((n) => `<button class="ban-choix gris" disabled title="Pas encore couverte">${esc(n)}</button>`).join('')}</div>
+      <p class="mag-etape" style="margin-top:14px"><b>2.</b> À partir de quelle ville ?</p>
+      <div class="rang"><input id="mVille" class="grandir" placeholder="Ville (ex. Beloeil)" autocomplete="off" value="${esc(rechMag.ville)}"><button class="btn" id="mChercher">Chercher</button></div>
+      <div id="mVilles" class="villes-sugg" hidden></div>
+      <div id="mResultats"></div></div>`;
 
   // Point de départ : affiché, et situé au besoin (première fois) ; les distances apparaissent alors
   const autour = () => {
     const o = lireLocal(CLE_ORIGINE_MAG);
-    $('#mAutour', v).textContent = `Autour de ${o ? (o.mode === 'position' ? 'ma position' : o.nom) : 'ton premier secteur'}, 100 km`;
     // Interrupteur 📍 Ma position : ON = distances depuis où tu es ; OFF = depuis ton secteur.
     // S'il n'obtient pas la position (refus, délai), il revient à OFF.
     const interr = $('#mMaPosition', v);
@@ -2874,20 +2891,6 @@ function vueMagasins(v, force = false) {
   completerCoordonnees();
 
   $$('[data-tri]', v).forEach((b) => b.onclick = () => { ecrireLocal(CLE_TRI_MAG, b.dataset.tri); vueMagasins(v, true); });
-  $('#cpAjout', v).onclick = () => {
-    const s = secteurDe($('#cpCode', v).value); if (!s) return;
-    if (e.codesPostaux.some((c) => c.code === s.code || (!estFsa(c.code) && memeVille(c.code, s.code)))) { toast('Déjà là'); return; }
-    saisieSecteur = '';
-    S.maj((x) => x.codesPostaux.push(s));
-  };
-  // Nom de ville complété à partir de la liste officielle des municipalités (gardée dans l'app)
-  $('#cpCode', v).addEventListener('input', () => { saisieSecteur = $('#cpCode', v).value; });
-  $('#cpCode', v).onkeydown = (ev) => { if (ev.key === 'Enter') $('#cpAjout', v).click(); };
-  brancherCompletionVille($('#cpCode', v), $('#cpVilles', v));
-  $$('[data-supcp]', v).forEach((a) => a.onclick = (ev) => {
-    ev.preventDefault();
-    S.maj((x) => { x.codesPostaux = x.codesPostaux.filter((c) => c.code !== a.dataset.supcp); });
-  });
   $$('[data-releve]', v).forEach((b) => b.onclick = () => { ouvrirReleve(b.dataset.releve); allerOnglet('plus'); });
   $$('[data-actif]', v).forEach((i) => i.onchange = () => S.maj((x) => { x.magasins.find((m) => m.id === i.dataset.actif).actif = i.checked; }));
   $$('[data-magfiche]', v).forEach((b) => b.onclick = () => ficheMagasin(b.dataset.magfiche));
@@ -2906,33 +2909,47 @@ function vueMagasins(v, force = false) {
         <div class="grandir" style="min-width:0"><b>${esc(r.nom)}</b><div class="doux" style="font-size:13px">${esc(r.adresse || 'adresse complétée à l’ajout')}</div></div>
         ${deja ? '<span class="mag-deja">✓ Dans ma liste</span>' : `<button class="btn sec" data-ajmag="${i}">Ajouter</button>`}</div>`;
     }).join('')
-      + (res.length ? `<p class="doux" style="font-size:13px;margin:8px 0 0">${res.length} à moins de 100 km · ${Math.min(montres, res.length)} plus proches${res.length > montres ? ' · <a href="#" id="mPlus">Voir 10 de plus</a>' : ''}</p>` : '');
+      + (res.length ? `<p class="doux" style="font-size:13px;margin:8px 0 0">${res.length} à moins de 100 km de ${esc(rechMag.cle)} · ${Math.min(montres, res.length)} plus proches${res.length > montres ? ' · <a href="#" id="mPlus">Voir 10 de plus</a>' : ''}</p>` : '');
     const plus = $('#mPlus', zone);
     if (plus) plus.onclick = (ev) => { ev.preventDefault(); rechMag.montres += 10; montrer(); };
     $$('[data-ajmag]', zone).forEach((b) => b.onclick = async () => { b.disabled = true; document.activeElement?.blur(); await ajouterSuccursale(res[Number(b.dataset.ajmag)]); montrer(); });
   };
   // Message d'état (recherche en cours, rien trouvé…) gardé dans rechMag : il survit à un nouvel affichage de l'écran
   const message = (html) => { rechMag.message = html; const z = document.getElementById('mResultats'); if (z) z.innerHTML = html; };
+  const pret = () => { const b = $('#mChercher'); if (b) b.disabled = !(rechMag.ban && rechMag.ville.trim().length > 1); };
   const chercher = async () => {
-    const txt = ($('#mBan') || $('#mBan', v)).value.trim();
-    if (!txt) { toast('Écris une bannière (ex. IGA)'); return; }
-    Object.assign(rechMag, { txt, saisie: txt, res: [], montres: 10 });
+    const ban = rechMag.ban, ville = rechMag.ville.trim();
+    if (!ban || ville.length < 2) return;
+    const nomBan = BANNIERES[ban]?.nom || nomBanniere(ban);
+    const cle = `${nomBan} · ${ville}`;
+    Object.assign(rechMag, { cle, res: [], montres: 10 });
+    document.activeElement?.blur();
     message('<p class="doux">Recherche… (jusqu’à 30 secondes)</p>');
-    const o = lireLocal(CLE_ORIGINE_MAG) || await origineMagasins();
-    if (!o) { message('<p class="doux">Je n’arrive pas à situer ton secteur. Touche « 📍 Ma position ».</p>'); return; }
+    const o = await situerVille(ville);
+    if (rechMag.cle !== cle) return;   // une autre recherche a été lancée entre-temps
+    if (!o) { message(`<p class="doux">Je ne trouve pas la ville « ${esc(ville)} ». Choisis-la dans les propositions sous le champ.</p>`); return; }
     let res;
-    try { res = await succursalesProches(txt, o); } catch { res = null; }
-    if (rechMag.txt !== txt) return;   // une autre recherche a été lancée entre-temps
+    try { res = await succursalesProches(nomBan, o); } catch { res = null; }
+    if (rechMag.cle !== cle) return;
     if (res == null) { message('<p class="doux">La carte (OpenStreetMap) est saturée en ce moment. Réessaie dans quelques minutes.</p>'); return; }
-    if (!res.length) { message(`<p class="doux">Aucun « ${esc(txt)} » à moins de 100 km. Vérifie l’orthographe (ex. Super C, Maxi).</p>`); return; }
+    if (!res.length) { message(`<p class="doux">Aucun ${esc(nomBan)} à moins de 100 km de ${esc(ville)}.</p>`); return; }
+    for (const r of res) r.cle = ban;   // la bannière touchée, pas celle devinée d'après le nom
+    rechMag.cle = `${ville}`;
     rechMag.message = '';
     rechMag.res = res;
     montrer();
   };
+  $$('[data-chban]', v).forEach((b) => b.onclick = () => {
+    rechMag.ban = b.dataset.chban;
+    $$('[data-chban]', v).forEach((x) => { const on = x === b; x.classList.toggle('choisie', on); x.setAttribute('aria-pressed', on); });
+    pret();
+  });
   $('#mChercher', v).onclick = chercher;
-  $('#mBan', v).onkeydown = (ev) => { if (ev.key === 'Enter') chercher(); };
-  $('#mBan', v).oninput = () => { rechMag.saisie = $('#mBan', v).value; };
-  if (rechMag.saisie) $('#mBan', v).value = rechMag.saisie;
+  $('#mVille', v).onkeydown = (ev) => { if (ev.key === 'Enter') chercher(); };
+  $('#mVille', v).addEventListener('input', () => { rechMag.ville = $('#mVille', v).value; pret(); });
+  // Nom de ville complété à partir de la liste officielle des municipalités (gardée dans l'app)
+  brancherCompletionVille($('#mVille', v), $('#mVilles', v));
+  pret();
   if (rechMag.message) $('#mResultats', v).innerHTML = rechMag.message;
   else if (rechMag.res.length) montrer();
 }
