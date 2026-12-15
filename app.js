@@ -22,7 +22,8 @@ import { vueComparaison, tableauOffres, nomCle, coutPour, cleOffre, optimiser, b
 import { resumePlan, aRacheter, nombreEmballages } from './plan.js';
 import { lignesAchat, derniereVisite, bilanVisite, economiesMois } from './bilan.js';
 import { rabaisAVenir, texteRepere } from './cycles.js';
-import { textePointsOffre } from './points.js';
+import { textePointsOffre, compterPoints, pointsPourQuantite } from './points.js';
+import { PROGRAMMES_FIDELITE } from './fidelite.js';
 import { ouvrirLiaison, actualiserArticle, actualiserTout, afficherHistorique } from './epiceries.js';
 import * as RB from './recherche-bannieres.js';
 import { lirePrixPhoto, brancherIA } from './ocr.js';
@@ -121,6 +122,9 @@ setTimeout(async () => {
 // (Geste « tirer l'écran vers le bas = tout mettre à jour » retiré en v72 : il se déclenchait
 //  en glissant dans la liste et relançait, un par un, les prix de TOUS les produits liés.
 //  Les prix se mettent quand même à jour seuls au démarrage — actualiserTout, max 1 fois / 12 h.)
+
+// Étape 3 (PC Optimum) : l'interrupteur « Compter les points » redessine la liste (les tableaux d'offres se réordonnent seuls)
+document.addEventListener('compter-points', () => { if (document.body.classList.contains('onglet-liste') && !document.querySelector('dialog[open]')) rendre(); });
 
 export function rendre() {
   appliquerRegistre(S.get().bannieres);   // bannières ajoutées depuis Flipp : disponibles dans Magasins
@@ -958,6 +962,28 @@ function etatRecord(r) {
   return { top: false, texte: `Record : ${libelleUnitaire(rec.pu, rec.uniteRef).split(' · ')[0].replace('$/unité', '$/u')} · ${nomBanniere(rec.banniere)}${mois ? `, ${mois}` : ''}` };
 }
 
+/** Étape 3 (PC Optimum) — points gagnés par les rangées (quantités réelles), par programme. → { parProg: Map, valeur } */
+function pointsDesRangees(rangees) {
+  const parProg = new Map();
+  let valeur = 0;
+  for (const r of rangees) {
+    const p = r.offre?.pointsBonis;
+    if (!p || r.l.indisponible) continue;
+    const g = pointsPourQuantite(p, r.l.quantite);
+    if (!g.pts) continue;
+    const x = parProg.get(p.programme) || parProg.set(p.programme, { pts: 0, valeur: 0, inconnu: false }).get(p.programme);
+    x.pts += g.pts;
+    if (g.valeur == null) x.inconnu = true; else { x.valeur += g.valeur; valeur += g.valeur; }
+  }
+  return { parProg, valeur: Math.round(valeur * 100) / 100 };
+}
+/** Pastille « 7,00 $ après points » d'une rangée (coût pour la quantité), seulement si l'interrupteur est ouvert et que la quantité donne des points. */
+function netListe(l, o, cout) {
+  if (!o?.pointsBonis || cout == null || !compterPoints()) return '';
+  const g = pointsPourQuantite(o.pointsBonis, l.quantite);
+  return g.valeur > 0 ? `${argent(Math.max(0, cout - g.valeur))} après points` : '';
+}
+
 function htmlRangeeListe(r, { groupe, rec, repere = null }) {
   const { l, a, offre: o } = r;
   const sous = [formatLisible(o?.format || a.format), a.marque].filter(Boolean);
@@ -977,6 +1003,8 @@ function htmlRangeeListe(r, { groupe, rec, repere = null }) {
   const max = o ? maxParClient(o) : null;
   if (max) ch.push(['wa', `${max} max`]);
   if (o?.pointsBonis) ch.push(['ok', textePointsOffre(o.pointsBonis, { court: true })]);   // v191 : points offerts par la circulaire (la bannière est déjà sur la rangée)
+  const net = netListe(l, o, cout);
+  if (net) ch.push(['ok', net]);
   if (o?.produitOffre) ch.push(['no', `Prendre : ${o.produitOffre}`]);
   if (l.note) ch.push(['no', `📝 ${l.note}`]);
   if (l.recettes?.length) ch.push(['no', `Recette : ${l.recettes[0]}`]);
@@ -1179,11 +1207,19 @@ function htmlBilanListe(rangees, { total, ecoTot, recs }) {
     }
   }
   const ecart = seul ? seul.t - total : 0;
+  // Étape 3 (PC Optimum) : points gagnés par cet achat ; coût après points si l'interrupteur est ouvert
+  const gagnes = pointsDesRangees(avecPrix);
+  const lignesPts = gagnes.parProg.size ? `<div class="bil-l bil-doux"><span>Points gagnés</span><span class="bil-eco">${[...gagnes.parProg].map(([k, x]) =>
+    `${esc(PROGRAMMES_FIDELITE[k]?.nom || '')} ${x.pts.toLocaleString('fr-CA')} pts${x.valeur > 0 && !x.inconnu ? ` (${argent(x.valeur)})` : ''}`.trim()).join(' · ')}</span></div>${
+    compterPoints() && gagnes.valeur > 0 ? `<div class="bil-l"><span>Coût après points</span><b class="plan-vert">${argent(Math.max(0, total - gagnes.valeur))}</b></div>` : ''}` : '';
+  const interPts = rangees.some((r) => r.offre?.pointsBonis) ? `<button type="button" class="inter-pts" role="switch" aria-checked="${compterPoints()}" data-compterpts style="margin:6px 0 0">
+    <b>Compter les points<small>${compterPoints() ? 'Coût après points affiché' : 'Prix payé seulement'}</small></b><span class="rail"></span></button>` : '';
   return `<tr class="ls-bilan"><td><div class="bil">
     <div class="bil-l"><span><b>${arrets} arrêt${arrets > 1 ? 's' : ''}</b> · ${rangees.length} article${rangees.length > 1 ? 's' : ''}</span><b>${argent(total)}</b></div>
     ${seul ? `<div class="bil-l bil-doux"><span>Tout chez ${esc(nomBanniere(seul.b))} : ${argent(seul.t)} (+${argent(Math.max(0, ecart))})${seul.manque ? ` · ${seul.manque} absent${seul.manque > 1 ? 's' : ''}` : ''}</span>${ecoTot > 0.004 ? `<span class="bil-eco">−${argent(ecoTot)} économisés</span>` : ''}</div>`
       : ecoTot > 0.004 ? `<div class="bil-l bil-doux"><span></span><span class="bil-eco">−${argent(ecoTot)} économisés</span></div>` : ''}
     ${seul || nRec ? `<div class="bil-l bil-doux">${seul ? `<span class="${ecart >= SEUIL_ARRET ? 'bil-ok' : 'bil-wa'}">${ecart >= SEUIL_ARRET ? `Le 2e arrêt vaut la peine (seuil ${SEUIL_ARRET} $)` : `Moins de ${SEUIL_ARRET} $ d'écart : un seul arrêt suffit peut-être`}</span>` : '<span></span>'}${nRec ? `<span class="bil-rec">★ ${nRec} record${nRec > 1 ? 's' : ''}</span>` : ''}</div>` : ''}
+  ${lignesPts}${interPts}
   </div></td></tr>`;
 }
 

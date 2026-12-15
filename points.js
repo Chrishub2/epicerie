@@ -92,36 +92,74 @@ export function bilanPoints(recus, cartes = [], depuis = '') {
 // Ces points sont un crédit pour un achat futur : ils ne sont JAMAIS retirés du prix comparé.
 // =====================================================================
 import { PROGRAMME_DE_BANNIERE } from './normalise.js';
+import { PROGRAMMES_FIDELITE, valeurPoint } from './fidelite.js';
 
-export const VALEUR_POINT_OFFICIELLE = { scene_plus: 0.01, pc_optimum: 0.001 };
-const NOM_COURT = { scene_plus: 'Scène+', pc_optimum: 'PC Optimum', metro_moi: 'Moi' };
+/** Taux vérifiés, tirés du registre (app/fidelite.js) : { scene_plus: 0.01, pc_optimum: 0.001 }. */
+export const VALEUR_POINT_OFFICIELLE = Object.fromEntries(Object.entries(PROGRAMMES_FIDELITE)
+  .filter(([, p]) => p.valeurPoint != null).map(([k, p]) => [k, p.valeurPoint]));
+const NOM_COURT = Object.fromEntries(Object.entries(PROGRAMMES_FIDELITE).map(([k, p]) => [k, p.nom]));
 const _N = '(\\d[\\d\\s\\u00a0\\u202f]*(?:[.,]\\d{1,2})?)';
 const RE_PTS_OFFRE = /(?<![\d.,x×])(\d[\d\s\u00a0\u202f]*)\s*(?:sc[eè]ne\s*\+?\s*)?(?:pts|points)\b/i;
 const RE_VALEURS = [new RegExp(`valeur\\s*(?:de\\s*)?${_N}\\s*(\\$|¢)`, 'i'), new RegExp(`${_N}\\s*(\\$|¢)\\s*(?:de\\s+)?remises?\\s+en\\s+points`, 'i'),
   new RegExp(`(?:pts|points)\\s*=\\s*${_N}\\s*(\\$|¢)`, 'i')];
 
 /**
- * Points offerts par une offre → { pts, minimum, programme, valeur } ; null s'il n'y en a pas de clairs.
- *  - minimum : « à l'achat de 2 » → 2 (les points sont pour l'ensemble, pas par article) ; sinon 1 ;
- *  - valeur : dollars pour ces points (null si aucune valeur écrite ni taux officiel, ou valeur invraisemblable : plus de 5 ¢ le point) ;
- *  - jamais lus : les multiplicateurs (« 5X les points », « 20x pts ») et les points par tranche (« pour chaque 10 $ dépensés »).
+ * Étape 2 du chantier PC Optimum — offre de points STRUCTURÉE, lue dans les conditions d'une offre.
+ * → null s'il n'y a pas de points clairs, sinon :
+ * { type, portee, programme, pts, valeur, minimumQuantite, minimumDepense, parTranche, multiplicateur, perso }
+ *  - type 'fixe'           : « 200 pts Scène+ à l'achat de 2 » → pts 200, minimumQuantite 2, valeur 2 $ ;
+ *  - type 'par_dollar'     : « 10 pts par dollar », « 500 pts pour chaque 10 $ dépensés » → parTranche { pts, dollars } ;
+ *                            valeur = dollars de points par dollar dépensé (null si le taux du programme est inconnu) ;
+ *  - type 'multiplicateur' : « 5X les points » → multiplicateur 5 ; valeur null (aucun point de base à l'épicerie) ;
+ *  - portee 'panier' si un montant de dépense est exigé (« avec un achat de 100 $ ») : minimumDepense 100.
+ *    Une offre de panier ne s'affiche jamais sur le prix d'un produit (elle sera comptée dans le panier, étape 4) ;
+ *  - perso : offre personnalisée (chargée sur la carte de ce foyer) ; vrai seulement si l'appelant le dit.
+ * valeur (fixe) = celle ÉCRITE dans l'offre, sinon le taux du registre ; null si invraisemblable (plus de 5 ¢ le point).
+ * Les points sont un crédit pour un achat futur : jamais retirés du prix payé.
  */
-export function pointsOffre(conditions, banniere = null) {
+export function offrePoints(conditions, banniere = null, { perso = false } = {}) {
   const c = String(conditions || '').replace(/[\u00a0\u202f]/g, ' ');
-  if (!c || /pour\s+chaque|par\s+tranche|\bchaque\s+\d/i.test(c)) return null;
+  if (!c) return null;
+  const programme = programmeDe(c) || (NOM_COURT[PROGRAMME_DE_BANNIERE[banniere]] ? PROGRAMME_DE_BANNIERE[banniere] : null);
+  const vp = valeurPoint(programme);
+  const depense = /(?:achat|d[ée]pens\w*)\s+(?:minimum\s+)?(?:de\s+)?(\d[\d\s]*(?:[.,]\d{1,2})?)\s*\$\s*(?:ou\s+plus)?/i.exec(c);
+  const minimumDepense = depense && !/pour\s+chaque|par\s+tranche/i.test(c.slice(Math.max(0, depense.index - 15), depense.index)) ? nombre(depense[1]) : null;
+  const base = { programme, minimumQuantite: 1, minimumDepense, portee: minimumDepense ? 'panier' : 'produit', perso: !!perso,
+    pts: null, valeur: null, parTranche: null, multiplicateur: null };
+
+  const mult = /(\d+)\s*[x×]\s*(?:les\s+|plus\s+de\s+)?(?:pts|points)\b/i.exec(c);
+  if (mult) return { ...base, type: 'multiplicateur', multiplicateur: Number(mult[1]) };
+
+  const tranche = new RegExp(`${_N}\\s*(?:sc[eè]ne\\s*\\+?\\s*)?(?:pts|points)\\b[^;]*?(?:pour\\s+chaque|par\\s+tranche\\s+de|par)\\s+(?:${_N}\\s*\\$|dollar)`, 'i').exec(c);
+  if (tranche) {
+    const pts = nombre(tranche[1]), dollars = tranche[2] != null ? nombre(tranche[2]) : 1;
+    if (!(pts > 0) || !(dollars > 0)) return null;
+    return { ...base, type: 'par_dollar', portee: 'panier', minimumDepense: null, parTranche: { pts, dollars },
+      valeur: vp != null ? Math.round((pts * vp / dollars) * 10000) / 10000 : null };
+  }
+
   const m = RE_PTS_OFFRE.exec(c);
   const pts = m ? nombre(m[1]) : null;
   if (!(pts > 0)) return null;
-  const programme = programmeDe(c) || (NOM_COURT[PROGRAMME_DE_BANNIERE[banniere]] ? PROGRAMME_DE_BANNIERE[banniere] : null);
-  const achat = /[àa]\s+l['’]achat\s+de\s+(\d+)/i.exec(c);
+  const achat = /[àa]\s+l['’]achat\s+de\s+(\d+)(?!\s*(?:[.,]\d|\$|\d))/i.exec(c);
   let valeur = null;
   for (const re of RE_VALEURS) {
     const v = re.exec(c);
     if (v) { valeur = nombre(v[1]); if (valeur != null && v[2] === '¢') valeur /= 100; break; }
   }
-  if (valeur == null && VALEUR_POINT_OFFICIELLE[programme]) valeur = pts * VALEUR_POINT_OFFICIELLE[programme];
+  if (valeur == null && vp != null) valeur = pts * vp;
   if (valeur != null && (!(valeur > 0) || valeur > pts * 0.05)) valeur = null;
-  return { pts, minimum: achat ? Number(achat[1]) : 1, programme, valeur: valeur != null ? arr2(valeur) : null };
+  return { ...base, type: 'fixe', pts, minimumQuantite: achat ? Number(achat[1]) : 1, valeur: valeur != null ? arr2(valeur) : null };
+}
+
+/**
+ * Points d'un PRODUIT affichés sur son prix (v191) → { pts, minimum, programme, valeur } ; null sinon.
+ * Seulement les offres fixes liées au produit : les offres de panier, par dollar et les multiplicateurs n'y vont pas.
+ */
+export function pointsOffre(conditions, banniere = null) {
+  const o = offrePoints(conditions, banniere);
+  if (!o || o.type !== 'fixe' || o.portee !== 'produit') return null;
+  return { pts: o.pts, minimum: o.minimumQuantite, programme: o.programme, valeur: o.valeur };
 }
 
 /** « + 200 pts Scène+ (2,00 $) à l'achat de 2 » ; sans valeur connue : « + 500 pts Moi ». court = sans le nom du programme. */
@@ -131,3 +169,33 @@ export function textePointsOffre(p, { court = false } = {}) {
   const prog = !court && NOM_COURT[p.programme] ? ` ${NOM_COURT[p.programme]}` : '';
   return `+ ${p.pts.toLocaleString('fr-CA')} pts${prog}${dollars}${p.minimum > 1 ? ` à l'achat de ${p.minimum}` : ''}`;
 }
+
+// =====================================================================
+// Coût après points (étape 3 du chantier PC Optimum, maquette cout-net-v1 approuvée par Chris le 2026-12-14).
+// Le prix payé à la caisse n'est JAMAIS changé : le coût après points est une 2e information, affichée et classée
+// seulement quand l'interrupteur « Compter les points » est ouvert (fermé par défaut, gardé sur ce téléphone).
+// Sans valeur vérifiée du point (Metro & moi) : rien n'est calculé.
+// =====================================================================
+
+/** Coût d'UN article après points → dollars ; null si rien à calculer. « À l'achat de 2 » : la valeur est répartie sur les 2. */
+export function coutNetArticle(prixArticle, p) {
+  if (!p || p.valeur == null || !(p.valeur > 0) || prixArticle == null || !(prixArticle > 0)) return null;
+  return arr2(Math.max(0, prixArticle - p.valeur / (p.minimum || 1)));
+}
+
+/** Points réellement gagnés pour une quantité : une fois par tranche complète du minimum. → { pts, valeur } (valeur null si inconnue). */
+export function pointsPourQuantite(p, quantite) {
+  if (!p || !(p.pts > 0)) return { pts: 0, valeur: 0 };
+  const fois = Math.floor((Number(quantite) || 0) / (p.minimum || 1));
+  return { pts: fois * p.pts, valeur: p.valeur != null ? arr2(fois * p.valeur) : null };
+}
+
+/** Avantage total en % du prix régulier (rabais + points) ; null si le régulier est inconnu ou sans avantage. */
+export function avantagePct(regulier, net) {
+  if (!(regulier > 0) || net == null || !(net < regulier)) return null;
+  return Math.round(((regulier - net) / regulier) * 10000) / 100;
+}
+
+const PREF_COMPTER = 'points.compter';   // interrupteur « Compter les points » (ce téléphone)
+export function compterPoints() { try { return localStorage.getItem(PREF_COMPTER) === '1'; } catch { return false; } }
+export function reglerCompterPoints(oui) { try { localStorage.setItem(PREF_COMPTER, oui ? '1' : '0'); } catch { /* navigation privée */ } }

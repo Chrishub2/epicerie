@@ -828,6 +828,20 @@ table.comp tr.proche td { background: var(--ambre-fond); }
 table.comp td.pu { text-align: right; font-weight: 600; white-space: nowrap; }
 table.comp tr.meilleur td.pu { color: var(--vert); }
 table.comp tr.proche td.pu { color: var(--ambre); }
+/* Étape 3 (PC Optimum) : interrupteur « Compter les points » et coût après points (aucun mouvement) */
+.offres-pts[data-compter="0"] .net-pts { display: none; }
+table.comp .pastille { white-space: normal; }   /* une longue pastille de points ne pousse plus le prix hors de la fiche */
+.net-pts { white-space: normal; margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--ligne); color: var(--vert); font-weight: 700; font-size: 13px; }
+.net-pts small { display: block; font-weight: 400; font-size: 11px; color: var(--doux); white-space: normal; }
+.net-pts.inconnu { color: var(--doux); font-weight: 400; }
+p.net-pts { border: 0; font-weight: 400; color: var(--doux); font-size: 12px; }
+.inter-pts { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--ligne); border-radius: 10px;
+  background: var(--gris-fond); color: var(--texte); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.inter-pts b { flex: 1; } .inter-pts small { display: block; font-weight: 400; font-size: 12px; color: var(--doux); }
+.inter-pts .rail { flex: none; width: 40px; height: 22px; border-radius: 999px; background: var(--carte); border: 1px solid var(--ligne); position: relative; }
+.inter-pts .rail::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--doux); }
+.inter-pts[aria-checked="true"] .rail { background: var(--vert-fond); border-color: var(--vert); }
+.inter-pts[aria-checked="true"] .rail::after { left: 20px; background: var(--vert); }
 .vignette { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: #fff; flex: none; cursor: pointer; }
 .item .vignette { width: 48px; height: 48px; }
 .item-liste { flex-wrap: wrap; row-gap: 6px; }

@@ -7,9 +7,9 @@ import * as S from './store.js';
 import { $, $$, esc, argent, texteOffre, offresArticle, libelleUnitaire, libelleFin, joursRestants, nomBanniere, nomBanniereVille,
   banniereActive, nomOffre, puce, toast, logo, logoVille, logoMagasin } from './ui.js';
 import { BANNIERES, BANNIERES_MAGASIN } from './demo-data.js';
-import { analyserFormat, formatLisible, prixComparable, surplusPlafond, besoinPour, coutOffreQuantite } from './normalise.js';
+import { analyserFormat, formatLisible, prixComparable, surplusPlafond, besoinPour, coutOffreQuantite, classer } from './normalise.js';
 import { photoDe } from './visuels.js';
-import { textePointsOffre } from './points.js';
+import { textePointsOffre, coutNetArticle, avantagePct, compterPoints, reglerCompterPoints } from './points.js';
 
 let vue = 'tableau';      // 'tableau' | 'details' | 'online' | 'econo'
 let portee = 'liste';     // 'liste' | 'tout'
@@ -53,13 +53,79 @@ function pastilleEtat(l) {
   return '';
 }
 
+/**
+ * Étape 3 (PC Optimum) — classement « après points » des lignes courantes : même règle que le classement payé
+ * (vert = le moins cher, rouge = le plus cher, douteux à la fin), mais sur le prix comparable × (coût net ÷ prix payé).
+ * → Map(ligne → { net (par article ou null), inconnu (points sans valeur vérifiée), rang, classe })
+ */
+function classementApresPoints(lignes) {
+  const hors = (l) => l.classe === 'ancien' || l.classe === 'avenir';
+  const info = new Map(lignes.map((l) => {
+    const net = hors(l) ? null : coutNetArticle(l.prixArticle, l.pointsBonis);
+    const c = prixComparable(l);
+    return [l, { net, inconnu: !hors(l) && !!l.pointsBonis && net == null, cn: c == null ? null : net != null ? c * (net / l.prixArticle) : c }];
+  }));
+  const douteux = (l) => (l.classe === 'douteux' ? 1 : 0);
+  const courantes = lignes.filter((l) => !hors(l));
+  const tri = [...courantes].sort((x, y) => douteux(x) - douteux(y) || (info.get(x).cn ?? Infinity) - (info.get(y).cn ?? Infinity));
+  const avec = tri.filter((l) => info.get(l).cn != null && !douteux(l));
+  const meilleur = avec.length ? info.get(avec[0]).cn : null;
+  const pire = avec.length > 1 ? info.get(avec[avec.length - 1]).cn : null;
+  [...tri, ...lignes.filter(hors)].forEach((l, i) => {
+    const x = info.get(l);
+    x.rang = i;
+    x.classe = hors(l) || douteux(l) ? l.classe : classer(x.cn, meilleur);
+    if (!hors(l) && !douteux(l) && pire != null && x.cn === pire && pire > meilleur) x.classe = 'cher';
+  });
+  return info;
+}
+
+/** Ordre et couleurs d'un tableau d'offres selon l'interrupteur (les rangées sont déplacées, pas redessinées). */
+function appliquerCompter(bloc, oui) {
+  bloc.dataset.compter = oui ? '1' : '0';
+  const k = oui ? '1' : '0';
+  const bouton = bloc.querySelector('[data-compterpts]');
+  if (bouton) { bouton.setAttribute('aria-checked', String(oui)); bouton.querySelector('small').textContent = oui ? 'Classé par coût après points' : 'Classé par prix payé'; }
+  const corps = bloc.querySelector('table.comp tbody') || bloc.querySelector('table.comp');
+  const rangs = [...corps.querySelectorAll('tr[data-r0]')].sort((x, y) => Number(x.dataset[`r${k}`]) - Number(y.dataset[`r${k}`]));
+  const apres = corps.querySelector('tr:not([data-r0])');
+  for (const tr of rangs) { tr.className = tr.dataset[`c${k}`]; corps.insertBefore(tr, apres); }
+}
+if (typeof document !== 'undefined') document.addEventListener('click', (ev) => {
+  const b = ev.target.closest?.('[data-compterpts]');
+  if (!b) return;
+  ev.stopPropagation();
+  const oui = !compterPoints();
+  reglerCompterPoints(oui);
+  document.querySelectorAll('.offres-pts').forEach((bloc) => appliquerCompter(bloc, oui));
+  document.dispatchEvent(new CustomEvent('compter-points', { detail: oui }));
+}, true);
+
 export function tableauOffres(a, { avecManquants = false } = {}) {
-  const lignes = offresArticle(a, { avecAnciens: true });
+  let lignes = offresArticle(a, { avecAnciens: true });
+  // Étape 3 : interrupteur « Compter les points », seulement si une offre courante donne des points
+  const avecPoints = lignes.some((l) => l.pointsBonis && l.classe !== 'ancien' && l.classe !== 'avenir');
+  const compter = avecPoints && compterPoints();
+  const info = avecPoints ? classementApresPoints(lignes) : null;
+  const rang0 = new Map(lignes.map((l, i) => [l, i]));
+  if (compter) lignes = [...lignes].sort((x, y) => info.get(x).rang - info.get(y).rang);
+  const attrs = (l) => (info ? ` data-r0="${rang0.get(l)}" data-r1="${info.get(l).rang}" data-c0="${l.classe}" data-c1="${info.get(l).classe}"` : '');
+  const classeDe = (l) => (compter ? info.get(l).classe : l.classe);
+  const htmlNet = (l) => {
+    const x = info?.get(l);
+    if (!x || l.classe === 'douteux' || (x.net == null && !x.inconnu)) return '';   // prix douteux : aucun coût après points
+    if (x.inconnu) return l.pointsBonis.valeur == null ? '<div class="net-pts inconnu">points non comptés<small>valeur du point inconnue</small></div>' : '';
+    const reg = l.prixRegulier && l.prixNum ? l.prixArticle * (l.prixRegulier / l.prixNum) : null;
+    const av = avantagePct(reg, x.net);
+    return `<div class="net-pts">${argent(x.net)}<small>après points${av != null ? ` · avantage ${av.toFixed(2).replace('.', ',')} %` : ''}</small></div>`;
+  };
   const presentes = new Set(lignes.map((l) => l.banniere));
   const manquantes = avecManquants ? BANNIERES_MAGASIN.filter((b) => !presentes.has(b) && banniereActive(b) && (!a.exclusif || a.exclusif === b)) : [];
   if (!lignes.length && !manquantes.length) return `<p class="doux">Aucun prix connu pour l'instant.</p>`;
-  return `<table class="comp">${lignes.map((l) => `
-    <tr class="${l.classe}">
+  const debut = info ? `<div class="offres-pts" data-compter="${compter ? 1 : 0}"><button type="button" class="inter-pts" role="switch" aria-checked="${compter}" data-compterpts>
+    <b>Compter les points<small>${compter ? 'Classé par coût après points' : 'Classé par prix payé'}</small></b><span class="rail"></span></button>` : '';
+  return `${debut}<table class="comp">${lignes.map((l) => `
+    <tr class="${classeDe(l)}"${attrs(l)}>
       <td>${l.perso ? logoCleHtml(cleOffre(l)) : logoVille(l.banniere)}
         ${l.produitOffre ? `<div style="font-size:13px"><b>${esc(l.produitOffre)}</b></div>` : ''}
         <div class="doux">${esc(texteOffre(l.offre))}${l.economie ? ` <b style="color:var(--vert)">(−${argent(l.economie)})</b>` : ''}${l.format ? ` · ${esc(formatLisible(l.format))}` : ''}</div>
@@ -67,12 +133,12 @@ export function tableauOffres(a, { avecManquants = false } = {}) {
         ${l.erreur ? `<div class="doux" style="color:var(--rouge)">${esc(l.erreur)}</div>` : ''}
         ${htmlPreuveRabais(l)}
       </td>
-      <td class="pu">${puHtml(l)}${l.prixArticle != null ? `<div class="doux">${argent(l.prixArticle)} / article</div>` : ''}</td>
+      <td class="pu">${puHtml(l)}${l.prixArticle != null ? `<div class="doux">${argent(l.prixArticle)} / article</div>` : ''}${htmlNet(l)}</td>
     </tr>`).join('')}
     ${manquantes.map((b) => `<tr><td>${logoVille(b)}<div class="doux">Prix inconnu</div></td>
       <td class="pu"><button class="btn sec" data-ajprix="${b}" style="padding:4px 10px">+ prix</button></td></tr>`).join('')}
   </table>
-  <p class="doux">Vert = le moins cher · rouge = le plus cher · ambre = moins de 5 % d'écart. (−x $) = économie sur le prix régulier.${lignes.some((l) => l.etat && l.etat !== 'courant') ? ' Gris = prix vu il y a plus de 60 jours ou pas encore commencé : pas compté.' : ''}</p>`;
+  <p class="doux">Vert = le moins cher · rouge = le plus cher · ambre = moins de 5 % d'écart. (−x $) = économie sur le prix régulier.${lignes.some((l) => l.etat && l.etat !== 'courant') ? ' Gris = prix vu il y a plus de 60 jours ou pas encore commencé : pas compté.' : ''}</p>${info ? '<p class="doux net-pts">Les points servent à un prochain achat : à la caisse, tu paies le prix du haut.</p></div>' : ''}`;
 }
 
 /**
