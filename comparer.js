@@ -9,7 +9,13 @@ import { $, $$, esc, argent, texteOffre, offresArticle, libelleUnitaire, libelle
 import { BANNIERES, BANNIERES_MAGASIN } from './demo-data.js';
 import { analyserFormat, formatLisible, prixComparable, surplusPlafond, besoinPour, coutOffreQuantite, classer } from './normalise.js';
 import { photoDe } from './visuels.js';
-import { textePointsOffre, coutNetArticle, avantagePct, compterPoints, reglerCompterPoints } from './points.js';
+import { textePointsOffre, coutNetArticle, avantagePct, compterPoints, reglerCompterPoints, pointsPourQuantite, pointsDuPlan, offresPanierActives } from './points.js';
+
+/** Étape 4 : offres de panier en cours du foyer (e.offresPanier), structurées. */
+export function offresPanierDuFoyer() {
+  const e = S.get();
+  return offresPanierActives(e?.offresPanier, new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }));
+}
 
 let vue = 'tableau';      // 'tableau' | 'details' | 'online' | 'econo'
 let portee = 'liste';     // 'liste' | 'tout'
@@ -177,7 +183,7 @@ function lignesListe() {
 }
 
 /** Pour chaque ligne : coût par arrêt (prix unitaire × quantité voulue). */
-function options(cleAutorisee = () => true) {
+function options(cleAutorisee = () => true, compter = false) {
   return lignesListe().map(({ l, a }) => {
     const offres = offresArticle(a);
     const besoin = besoinDe(a, l, offres);
@@ -191,7 +197,11 @@ function options(cleAutorisee = () => true) {
       if (!cleAutorisee(k)) continue;
       const cout = coutOffre(o, l, besoin);
       if (cout == null) continue;
-      if (!(k in parCle) || cout < parCle[k].cout) parCle[k] = { cout, offre: o };
+      // Étape 4 (PC Optimum) : interrupteur « Compter les points » ouvert → le choix se fait sur le coût après points
+      // (points du produit pour cette quantité) ; le coût payé reste celui affiché et additionné.
+      const g = compter && o.pointsBonis ? pointsPourQuantite(o.pointsBonis, l.quantite) : null;
+      const net = g?.valeur > 0 ? Math.max(0, cout - g.valeur) : cout;
+      if (!(k in parCle) || net < parCle[k].net - 1e-9 || (Math.abs(net - parCle[k].net) < 1e-9 && cout < parCle[k].cout)) parCle[k] = { cout, net, offre: o };
     }
     return { l, a, parCle };
   });
@@ -238,8 +248,8 @@ function combinaisons(cles, k, debut = 0, acc = [], out = []) {
  * Meilleure combinaison de magasins pour chaque nombre d'arrêts jusqu'à max.
  * forcees : arrêts obligatoires ; ignorees : arrêts exclus de ce calcul.
  */
-export function optimiser(max, { forcees = [], ignorees = [], cleAutorisee } = {}) {
-  const opts = options((k) => !ignorees.includes(k) && (!cleAutorisee || cleAutorisee(k)));
+export function optimiser(max, { forcees = [], ignorees = [], cleAutorisee, compter = compterPoints(), offresPanier = offresPanierDuFoyer() } = {}) {
+  const opts = options((k) => !ignorees.includes(k) && (!cleAutorisee || cleAutorisee(k)), compter);
   const cles = [...new Set(opts.flatMap((o) => Object.keys(o.parCle)))];
   const forcesValides = forcees.filter((k) => !ignorees.includes(k) && (!cleAutorisee || cleAutorisee(k)));
   const libres = cles.filter((k) => !forcesValides.includes(k));
@@ -249,23 +259,27 @@ export function optimiser(max, { forcees = [], ignorees = [], cleAutorisee } = {
     let meilleur = null;
     for (const reste of combinaisons(libres, k - forcesValides.length)) {
       const combo = [...forcesValides, ...reste];
-      let total = 0, manquants = 0; const affect = [];
+      let total = 0, net = 0, manquants = 0; const affect = [];
       for (const o of opts) {
         if (!Object.keys(o.parCle).length) continue;
         let best = null;
-        for (const c of combo) if (o.parCle[c] && (!best || o.parCle[c].cout < best.cout)) best = { cle: c, ...o.parCle[c] };
-        if (best) { total += best.cout; affect.push({ ...o, choix: best }); } else manquants++;
+        for (const c of combo) if (o.parCle[c] && (!best || o.parCle[c].net < best.net - 1e-9 || (Math.abs(o.parCle[c].net - best.net) < 1e-9 && o.parCle[c].cout < best.cout))) best = { cle: c, ...o.parCle[c] };
+        if (best) { total += best.cout; net += best.net; affect.push({ ...o, choix: best }); } else manquants++;
       }
       // Un arrêt choisi librement mais inutile ne compte pas (un arrêt forcé, lui, est gardé).
       const utilises = new Set(affect.map((x) => x.choix.cle));
       // v149 : plafond du rabais perso suivi sur le total de l'arrêt
       for (const c of utilises) {
         const ici = affect.filter((x) => x.choix.cle === c);
-        total += sousTotalArret(ici) - ici.reduce((t, x) => t + x.choix.cout, 0);
+        const surplus = sousTotalArret(ici) - ici.reduce((t, x) => t + x.choix.cout, 0);
+        total += surplus; net += surplus;
       }
       if (reste.some((c) => !utilises.has(c))) continue;
-      if (!meilleur || manquants < meilleur.manquants || (manquants === meilleur.manquants && total < meilleur.total - 1e-9)) {
-        meilleur = { arrets: k, combo, total, manquants, affect };
+      // Étape 4 : offres de panier atteintes (une fois par bannière), seulement dans le coût après points
+      if (compter && offresPanier.length) net -= pointsDuPlan({ affect }, offresPanier).panier.reduce((t, p) => t + p.atteintes.reduce((u, a) => u + (a.valeur || 0), 0), 0);
+      const score = compter ? net : total, scoreMeilleur = meilleur && (compter ? meilleur.net : meilleur.total);
+      if (!meilleur || manquants < meilleur.manquants || (manquants === meilleur.manquants && score < scoreMeilleur - 1e-9)) {
+        meilleur = { arrets: k, combo, total, net: Math.max(0, net), manquants, affect, compter };
       }
     }
     if (meilleur) resultats.push(meilleur);

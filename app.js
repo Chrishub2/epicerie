@@ -19,11 +19,11 @@ import { pertinenceApprox, poidsHabitude } from './recherche-floue.js';
 import { calendrierHtml } from './calendrier.js';
 import { REMPLACEMENTS, REMPLACEMENT_DEFAUT, remplacementDe, definirRemplacement, meilleursChoix, DICO_ATTRIBUTS, attributDe, caracteristiques, definirCaracteristique, retirerCaracteristique } from './choix.js';
 import { vuePlus, afficherPhoto, allerASection, nouveauRecu, ouvrirReleve, ouvrirDetailRecu } from './plus.js';
-import { vueComparaison, tableauOffres, nomCle, coutPour, cleOffre, optimiser, besoinDe } from './comparer.js';
+import { vueComparaison, tableauOffres, nomCle, coutPour, cleOffre, optimiser, besoinDe, offresPanierDuFoyer } from './comparer.js';
 import { resumePlan, aRacheter, nombreEmballages } from './plan.js';
 import { lignesAchat, derniereVisite, bilanVisite, economiesMois } from './bilan.js';
 import { rabaisAVenir, texteRepere } from './cycles.js';
-import { textePointsOffre, compterPoints, pointsPourQuantite } from './points.js';
+import { textePointsOffre, compterPoints, pointsPourQuantite, pointsDuPlan } from './points.js';
 import { PROGRAMMES_FIDELITE } from './fidelite.js';
 import { ouvrirLiaison, actualiserArticle, actualiserTout, afficherHistorique } from './epiceries.js';
 import * as RB from './recherche-bannieres.js';
@@ -1107,7 +1107,8 @@ function htmlPlan(cols, rangees) {
   const e = S.get();
   const auj = jourQuebec();
   const voulu = arretsVoulus();
-  const opt = optimiser(Math.min(3, cols.length), { cleAutorisee: (k) => cols.includes(k) });
+  const offresPanier = offresPanierDuFoyer();
+  const opt = optimiser(Math.min(3, cols.length), { cleAutorisee: (k) => cols.includes(k), offresPanier });
   const r = opt.resultats.find((x) => x.arrets === voulu) || opt.resultats.at(-1) || null;
   const lignes = rangees.map(({ l, a }) => ({ l, a }));   // mêmes lignes que l'optimiseur (non cochées)
   const plan = resumePlan(r, lignes, auj);
@@ -1141,7 +1142,7 @@ function htmlPlan(cols, rangees) {
       return t + (c || 0);
     }, 0);
     const listeNoms = (as) => (as.length ? esc(as.slice(0, 3).map((a) => a.nom).join(', ')) + (as.length > 3 ? ` et ${as.length - 3} autre${as.length > 4 ? 's' : ''}` : '') : '');
-    h += `<div class="plan-tete"><span class="doux">Ton plan le moins cher</span><button type="button" class="plan-replier" id="planReplier" aria-label="Réduire la carte">▴</button></div>
+    h += `<div class="plan-tete"><span class="doux">Ton plan le moins cher${r?.compter ? ' après points' : ''}</span><button type="button" class="plan-replier" id="planReplier" aria-label="Réduire la carte">▴</button></div>
       <div class="plan-choix">${choix}</div>
       <div class="plan-total">${argent(plan.total)}</div>
       <div class="doux">${plan.avecPrix} article${plan.avecPrix > 1 ? 's' : ''} sur ${plan.nbLignes} dans ce${nArrets > 1 ? 's' : ''} magasin${nArrets > 1 ? 's' : ''} · avant taxes</div>
@@ -1149,6 +1150,7 @@ function htmlPlan(cols, rangees) {
       ${listeNoms(ailleurs) ? `<div class="plan-l plan-wa"><span>${nArrets === 1 && plan.magasins[0] ? `Pas chez ${esc(nomBanniere(plan.magasins[0].cle))}` : "Pas dans ces magasins"} : ${listeNoms(ailleurs)}</span>${coutAilleurs > 0 ? `<span>≈ ${argent(coutAilleurs)} ailleurs</span>` : ''}</div>` : ''}
       ${listeNoms(aucun) ? `<div class="plan-l plan-wa"><span>Sans prix connu : ${listeNoms(aucun)}</span></div>` : ''}
       <div class="plan-pills">${plan.recents ? `<span class="pill v">✓ ${plan.recents} prix de moins de 14 j</span>` : ''}${plan.moyens ? `<span class="pill">${plan.moyens} prix de 15 à 60 j</span>` : ''}${suspects ? `<span class="pill a">⚠ ${suspects} prix douteux écarté${suspects > 1 ? 's' : ''}</span>` : ''}</div>
+      ${htmlPointsPlan(r, offresPanier)}
       ${plan.economie > 0.004 ? `<div class="plan-l plan-eco"><span>Économie avec ce plan<br><span class="doux">sur les prix réguliers${plan.finBientot ? ` · ${plan.finBientot} rabais fini${plan.finBientot > 1 ? 'ssent' : 't'} d'ici demain` : ''}</span></span><b>−${argent(plan.economie)}</b></div>` : ''}
       ${utilise ? '<div class="plan-ok">✓ Plan utilisé : chaque article est placé dans son magasin</div>' : '<button type="button" class="btn plan-utiliser" id="planUtiliser">Utiliser ce plan</button>'}`;
   }
@@ -1159,6 +1161,33 @@ function htmlPlan(cols, rangees) {
       <div class="plan-btns"><button type="button" class="btn sec" id="planRacheter" data-ids="${esc(rachats.map((x) => x.a.id).join(','))}">+ Ajouter ${rachats.length > 1 ? `les ${rachats.length}` : 'à la liste'}</button><button type="button" class="btn sec" id="planPlusTard">Plus tard</button></div></div>`;
   }
   return h + '</div>';
+}
+
+/**
+ * Étape 4 (PC Optimum) : points du plan (produits + offres de panier), offres de panier atteintes ou presque,
+ * et coût après points si l'interrupteur est ouvert. Le total payé, plus haut, ne change jamais.
+ */
+function htmlPointsPlan(r, offresPanier) {
+  if (!r) return '';
+  const p = pointsDuPlan(r, offresPanier);
+  const progs = Object.entries(p.parProg);
+  if (!progs.length && !p.panier.length) return '';
+  const nomProg = (k) => esc(PROGRAMMES_FIDELITE[k]?.nom || '');
+  const pts = (n) => `${n.toLocaleString('fr-CA')} pts`;
+  let h = progs.length ? `<div class="plan-l"><span>Points gagnés</span><span class="plan-vert">${progs.map(([k, x]) =>
+    `${nomProg(k)} ${pts(x.pts)}${x.valeur > 0 && !x.inconnu ? ` (${argent(x.valeur)})` : ''}`.trim()).join(' · ')}</span></div>` : '';
+  for (const b of p.panier) {
+    for (const a of b.atteintes) h += `<div class="plan-l"><span>✓ ${esc(nomBanniere(b.banniere))} : ${pts(a.pts)} ${nomProg(a.offre.programme)}${a.valeur != null ? ` (${argent(a.valeur)})` : ''}</span><span class="doux">${a.offre.type === 'par_dollar' ? `${pts(a.offre.parTranche.pts)} / ${argent(a.offre.parTranche.dollars)}` : `achat de ${argent(a.offre.minimumDepense)} atteint`}</span></div>`;
+    if (b.prochaine) {
+      const o = b.prochaine.offre;
+      h += `<div class="plan-l plan-wa"><span>Il manque ${argent(b.prochaine.manque)} chez ${esc(nomBanniere(b.banniere))} pour ${pts(o.pts)} ${nomProg(o.programme)}${o.valeur != null ? ` (${argent(o.valeur)})` : ''}</span><span>achat de ${argent(o.minimumDepense)}</span></div>`;
+    }
+  }
+  if (compterPoints() && p.valeur > 0) h += `<div class="plan-l"><span>Coût après points<br><span class="doux">les points servent à un prochain achat</span></span><b class="plan-vert">${argent(Math.max(0, r.total - p.valeur))}</b></div>`;
+  const avecValeur = progs.some(([, x]) => x.valeur > 0);
+  if (avecValeur) h += `<button type="button" class="inter-pts" role="switch" aria-checked="${compterPoints()}" data-compterpts style="margin:6px 0 0">
+    <b>Compter les points<small>${compterPoints() ? 'Plan choisi après points' : 'Plan choisi au prix payé'}</small></b><span class="rail"></span></button>`;
+  return h;
 }
 
 function brancherPlan(v) {

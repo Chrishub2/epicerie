@@ -18,7 +18,7 @@ import { texteRecherche, sansAccents as sansAccentsNom } from './noms.js';
 import { monterCirculaires } from './circulaires.js';
 import { natureLigne, etatLigne, candidatsLignes, choixEvident, ressemblanceMutuelle, lignesIdentiques, listeDuRecu, articleListeDeLigne } from './lignes-recu.js';
 import { gtinVariantes, formatLisible } from './normalise.js';
-import { valeurPoints, echangeable } from './fidelite.js';
+import { valeurPoints, echangeable, unite } from './fidelite.js';
 
 const JSBARCODE = 'https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js';
 // Valeur d'un point et règles d'échange : registre des programmes (app/fidelite.js), règles vérifiées seulement.
@@ -113,7 +113,7 @@ function vueCartes(v) {
       const ech = solde ? echangeable(solde.solde, c.programme) : null;
       return `<div class="carte" data-c="${c.id}"><div class="rang"><b class="grandir">${esc(PROGRAMMES[c.programme] || c.programme)}</b><span class="doux">${esc(c.titulaire)}</span></div>
         <div class="doux">N° •••• ${esc(c.numero.slice(-4))}</div>
-        <div>${solde ? `<b>${solde.solde.toLocaleString('fr-CA')} points</b>${val != null ? ` ≈ ${argent(val)}` : ''} <span class="doux">au ${esc(solde.date)}</span>${ech && ech.dollars !== val ? `<div class="doux">Échangeable maintenant : ${argent(ech.dollars)}</div>` : ''}` : '<span class="doux">Solde inconnu</span>'}</div>
+        <div>${solde && unite(c.programme) === 'argent' ? `<b>${argent(solde.solde)} en Argent CT</b> <span class="doux">au ${esc(solde.date)}</span>` : solde ? `<b>${solde.solde.toLocaleString('fr-CA')} points</b>${val != null ? ` ≈ ${argent(val)}` : ''} <span class="doux">au ${esc(solde.date)}</span>${ech && ech.dollars !== val ? `<div class="doux">Échangeable maintenant : ${argent(ech.dollars)}</div>` : ''}` : '<span class="doux">Solde inconnu</span>'}</div>
         <div class="rang envelopper" style="margin-top:8px"><button class="btn" data-montrer>Montrer à la caisse</button>
           <button class="btn sec" data-solde>Mettre à jour les points</button><button class="btn danger" data-sup>Retirer</button></div></div>`;
     }).join('')

@@ -41,6 +41,8 @@ export const PROGRAMMES = {
   scene_plus: 'Scène+ (IGA)',
   jean_coutu: 'Jean Coutu',
   costco: 'Costco (abonnement)',
+  familiplus: 'Familiplus (Familiprix)',
+  triangle: 'Récompenses Triangle (Canadian Tire)',
 };
 
 // Succursales réelles du secteur (source : OpenStreetMap, 2026-11-15 — à confirmer par Chris).

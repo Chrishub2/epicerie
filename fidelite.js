@@ -10,7 +10,17 @@
 //  - Scène+ : 1 000 pts = 10 $, par blocs de 1 000 ; au plus 50 000 pts (500 $) par jour ; aucun point de base chez IGA,
 //    seulement les offres (iga.ca, conditions Scène+ ; confirmé par un reçu de Chris : 2 000 pts = 20,00 $).
 //  - Metro & moi : aucune règle approuvée → valeur inconnue.
-// Non vérifié (rien ici) : maximum d'échange par transaction PC Optimum, activation requise des offres en circulaire.
+//  - Familiplus (Familiprix) : 1 point par dollar dépensé (produits admissibles) ; 1 000 pts = 10 $ ; « sans minimum
+//    d'échange » (familiprix.com/fr/familiplus, vérifié le 2026-12-14). Aucune tranche publiée : le point est la plus
+//    petite unité échangeable.
+//  - Récompenses Triangle (Canadian Tire) : on gagne de l'Argent CT, déjà en dollars (« 1 $ en Argent CT équivaut à 1 $ ») ;
+//    prime de base 0,4 % avec la carte Triangle (sans carte de crédit) ; « échangez le montant de votre choix »
+//    (triangle.canadiantire.ca, page d'accueil et conditions du programme, vérifiées le 2026-12-14). Canadian Tire peut
+//    limiter l'échange par achat ou par période : aucune limite publiée, donc aucune ici.
+// Non vérifié (rien ici) : maximum d'échange par transaction PC Optimum et Familiplus, activation requise des offres.
+//
+// Champs : valeurPoint = dollars par unité gagnée ; unite = 'pts' (points) ou 'argent' (le solde est déjà en dollars) ;
+// pointsDeBase = unités gagnées par dollar dépensé sans offre (0 = aucune, null = inconnu).
 // =====================================================================
 
 export const PROGRAMMES_FIDELITE = {
@@ -29,7 +39,20 @@ export const PROGRAMMES_FIDELITE = {
     valeurPoint: null, echange: null, pointsDeBase: null,
     source: null, verifieLe: null,
   },
+  familiplus: {
+    nom: 'Familiplus', bannieres: ['familiprix_extra', 'familiprix_clinique'], unite: 'pts',
+    valeurPoint: 0.01, echange: { minimum: 0, tranche: 1, maxParJour: null }, pointsDeBase: 1,
+    source: 'familiprix.com/fr/familiplus', verifieLe: '2026-12-14',
+  },
+  triangle: {
+    nom: 'Triangle', bannieres: ['canadian_tire'], unite: 'argent',
+    valeurPoint: 1, echange: { minimum: 0, tranche: 0.01, maxParJour: null }, pointsDeBase: 0.004,
+    source: 'triangle.canadiantire.ca — accueil et conditions du programme', verifieLe: '2026-12-14',
+  },
 };
+
+/** 'argent' si le solde du programme est déjà en dollars (Argent CT) ; 'pts' sinon. */
+export const unite = (cle) => programme(cle)?.unite || 'pts';
 
 /** Règles d'un programme (clé) ; null s'il n'est pas au registre. */
 export const programme = (cle) => PROGRAMMES_FIDELITE[cle] || null;
@@ -58,7 +81,8 @@ export function echangeable(solde, cle) {
   const p = programme(cle);
   if (!p?.echange || p.valeurPoint == null) return null;
   const { minimum, tranche, maxParJour } = p.echange;
-  let pts = Number(solde) >= minimum ? Math.floor(Number(solde) / tranche) * tranche : 0;
+  let pts = Number(solde) >= minimum && Number(solde) > 0 ? Math.floor(Number(solde) / tranche + 1e-9) * tranche : 0;
   if (maxParJour != null) pts = Math.min(pts, maxParJour);
+  pts = Math.round(pts * 100) / 100;
   return { points: pts, dollars: Math.round(pts * p.valeurPoint * 100) / 100 };
 }

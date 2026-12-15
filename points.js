@@ -17,6 +17,8 @@ export function programmeDe(texte) {
   if (/scene/.test(t)) return 'scene_plus';
   if (/optimum/.test(t)) return 'pc_optimum';
   if (/\bmoi\b/.test(t)) return 'metro_moi';
+  if (/familiplus|familiprix/.test(t)) return 'familiplus';
+  if (/triangle|argent\s*(?:ct|canadian)/.test(t)) return 'triangle';
   return null;
 }
 
@@ -199,3 +201,87 @@ export function avantagePct(regulier, net) {
 const PREF_COMPTER = 'points.compter';   // interrupteur « Compter les points » (ce téléphone)
 export function compterPoints() { try { return localStorage.getItem(PREF_COMPTER) === '1'; } catch { return false; } }
 export function reglerCompterPoints(oui) { try { localStorage.setItem(PREF_COMPTER, oui ? '1' : '0'); } catch { /* navigation privée */ } }
+
+// =====================================================================
+// Étape 4 du chantier PC Optimum — offres de PANIER dans « Ton plan » (accord de Chris du 2026-12-14 : « GO pour l'étape 4 »).
+// Une offre de panier (« 500 pts Scène+ avec un achat de 100 $ », « 500 pts pour chaque 10 $ ») dépend du sous-total d'un
+// arrêt, pas d'un produit. Règles du cahier des charges de Chris :
+//  - jamais deux fois : une offre fixe compte UNE fois par arrêt ; deux arrêts de la même bannière ne la doublent pas ;
+//  - les points ne sont jamais un rabais immédiat : le total payé ne change pas ; seul le « coût après points » en tient
+//    compte, et seulement si l'interrupteur « Compter les points » est ouvert ;
+//  - hypothèse : le seuil est comparé au sous-total AVANT taxes des articles du plan (les conditions exactes, ex. produits
+//    exclus, ne sont pas connues) ; d'où « Il manque X $ », jamais « garanti ».
+// Source des offres : e.offresPanier [{ id, banniere, conditions, debut, fin, perso }] (vide tant que l'étape 5 —
+// offres perso par capture — ou la lecture des circulaires ne les remplit pas).
+// =====================================================================
+
+/** Offres de panier en cours (date du jour comprise) → [{ ...offrePoints(), banniere, id }]. */
+export function offresPanierActives(brutes, auj) {
+  const out = [];
+  for (const x of brutes || []) {
+    if (!x?.banniere || (x.debut && String(x.debut).slice(0, 10) > auj) || (x.fin && String(x.fin).slice(0, 10) < auj)) continue;
+    const o = offrePoints(x.conditions, x.banniere, { perso: !!x.perso });
+    if (o && o.portee === 'panier' && (o.type === 'fixe' || o.type === 'par_dollar')) out.push({ ...o, banniere: x.banniere, id: x.id || null });
+  }
+  return out;
+}
+
+/**
+ * Ce que les offres de panier d'UNE bannière donnent pour un sous-total d'arrêt.
+ * → { atteintes: [{ offre, pts, valeur }], valeur (somme connue), prochaine: { offre, manque } | null }
+ * prochaine = le seuil non atteint le plus proche, seulement s'il manque au plus `maxManque` $.
+ */
+export function bonusPanier(sousTotal, offres, { maxManque = 25 } = {}) {
+  const st = Number(sousTotal) || 0;
+  const atteintes = [];
+  let prochaine = null;
+  for (const o of offres || []) {
+    if (o.type === 'par_dollar') {
+      const fois = Math.floor(st / o.parTranche.dollars + 1e-9);
+      if (fois > 0) {
+        const vp = valeurPoint(o.programme);
+        atteintes.push({ offre: o, pts: fois * o.parTranche.pts, valeur: vp != null ? arr2(fois * o.parTranche.pts * vp) : null });
+      }
+      continue;
+    }
+    if (st + 1e-9 >= o.minimumDepense) atteintes.push({ offre: o, pts: o.pts, valeur: o.valeur });
+    else {
+      const manque = arr2(o.minimumDepense - st);
+      if (manque <= maxManque && (!prochaine || manque < prochaine.manque)) prochaine = { offre: o, manque };
+    }
+  }
+  return { atteintes, valeur: arr2(atteintes.reduce((t, a) => t + (a.valeur || 0), 0)), prochaine };
+}
+
+/**
+ * Points d'un plan (résultat d'optimiser) : points des produits + offres de panier, par programme et par arrêt.
+ * Chaque bannière n'est comptée qu'une fois pour ses offres de panier (sous-total de tous ses arrêts réunis).
+ * → { parProg: { [programme]: { pts, valeur, inconnu } }, valeur, panier: [{ banniere, sousTotal, atteintes, prochaine }] }
+ */
+export function pointsDuPlan(r, offresPanier = [], opts = {}) {
+  const parProg = {};
+  const ajouter = (prog, pts, valeur) => {
+    if (!(pts > 0)) return;
+    const x = parProg[prog || ''] ||= { pts: 0, valeur: 0, inconnu: false };
+    x.pts += pts;
+    if (valeur == null) x.inconnu = true; else x.valeur = arr2(x.valeur + valeur);
+  };
+  const parBan = new Map();
+  for (const x of r?.affect || []) {
+    const o = x.choix.offre;
+    const g = o?.pointsBonis ? pointsPourQuantite(o.pointsBonis, x.l.quantite) : null;
+    if (g?.pts) ajouter(o.pointsBonis.programme, g.pts, g.valeur);
+    const b = o?.banniere || x.choix.cle;
+    parBan.set(b, (parBan.get(b) || 0) + (Number(x.choix.cout) || 0));
+  }
+  const panier = [];
+  for (const [banniere, sousTotal] of parBan) {
+    const offres = (offresPanier || []).filter((o) => o.banniere === banniere);
+    if (!offres.length) continue;
+    const b = bonusPanier(sousTotal, offres, opts);
+    for (const a of b.atteintes) ajouter(a.offre.programme, a.pts, a.valeur);
+    if (b.atteintes.length || b.prochaine) panier.push({ banniere, sousTotal: arr2(sousTotal), atteintes: b.atteintes, prochaine: b.prochaine });
+  }
+  const valeur = arr2(Object.values(parProg).reduce((t, x) => t + x.valeur, 0));
+  return { parProg, valeur, panier };
+}

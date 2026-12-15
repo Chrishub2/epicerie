@@ -382,7 +382,8 @@ export function conditionsOffre(conditions) {
 
 /** v178 — Programme de fidélité d'une bannière (clés de PROGRAMMES) ; null si elle n'en a pas dans l'app. */
 export const PROGRAMME_DE_BANNIERE = { maxi: 'pc_optimum', provigo: 'pc_optimum', metro: 'metro_moi', super_c: 'metro_moi',
-  iga: 'scene_plus', jean_coutu: 'jean_coutu', costco: 'costco' };
+  iga: 'scene_plus', jean_coutu: 'jean_coutu', costco: 'costco',
+  familiprix_extra: 'familiplus', familiprix_clinique: 'familiplus', canadian_tire: 'triangle' };
 
 /** v178 — Conditions d'une offre pour CE foyer : sansCarte = la carte est requise et aucune carte de ce programme n'est dans l'app. */
 export function conditionsPourFoyer(conditions, banniere, cartes = []) {
