@@ -13,6 +13,8 @@ import { BANNIERES } from './demo-data.js';
 import { analyserPlu, infosPlu } from './plu.js';
 import { enfantsGenerique } from './arbre-recherche.js';
 import { familleDe } from './visuels.js';
+import { decompositionRecu, programmeDe } from './points.js';
+import { valeurPoints } from './fidelite.js';
 
 /** Une ligne de liste couvre-t-elle cette fiche ? La sienne, ou une ligne générique (niveau 1 ou 2, v117) dont elle est une fiche dessous. */
 function ligneCouvre(etat, ligne, articleId) {
@@ -836,7 +838,7 @@ export function htmlDetail(r) {
   const champ = (lib, val) => (val != null && val !== '' ? `<tr><td class="doux">${esc(lib)}</td><td>${esc(String(val))}</td></tr>` : '');
   const v = r.statut === 'lu' ? verifierRecu(r) : null;
   const cons = consignes(r.lignes || []);
-  const NATURE = { consigne: '♻️ Consigne', coupon: '🎟️ Coupon', sac: '🛍️ Sac', frais: '🧾 Frais' };
+  const NATURE = { consigne: '♻️ Consigne', coupon: '🎟️ Coupon', sac: '🛍️ Sac', frais: '🧾 Frais', points: '💳 Payé en points' };
   const ban = r.banniere ? nomBanniere(r.banniere) : 'ce magasin';
   const deBan = `${/^[aeiouyàâéèêîôû]/i.test(ban) ? 'd’' : 'de '}${esc(ban)}`;   // « d’IGA », « de Metro »
   const pu = (x, u) => `${argent(x)}${u || ''}`;
@@ -871,6 +873,11 @@ export function htmlDetail(r) {
   const parEcart = (a, b) => ecartLigne(L[b]) - ecartLigne(L[a]);
   G.ici.sort(parEcart); G.indicatif.sort(parEcart); G.ailleurs.sort(parEcart);
   const totIci = Math.round(G.ici.reduce((s, i) => s + ecartLigne(L[i]), 0) * 100) / 100;
+  // v200 (étape 6) : payé de ta poche / payé en points / économisé, chacun compté une seule fois
+  const dec = decompositionRecu(r);
+  const prog = programmeDe(r.programmeFidelite);
+  const nomProg = { scene_plus: 'Scène+', pc_optimum: 'PC Optimum', metro_moi: 'Moi', familiplus: 'Familiplus', triangle: 'Triangle' }[prog] || '';
+  const valGagnes = dec.ptsGagnes && prog ? valeurPoints(dec.ptsGagnes, prog) : null;
   const totIndicatif = Math.round(G.indicatif.reduce((s, i) => s + ecartLigne(L[i]), 0) * 100) / 100;
   const totAilleurs = Math.round(G.ailleurs.reduce((s, i) => s + ecartLigne(L[i]), 0) * 100) / 100;
   const bansAilleurs = [...new Set(G.ailleurs.map((i) => sourcePrevu(r, L[i])?.banniere).filter(Boolean).map(nomBanniere))];
@@ -908,11 +915,17 @@ export function htmlDetail(r) {
     <div class="rc-tete">
       <div class="rc-mag">${esc(r.magasin || ban)}</div>
       <div class="rc-quand">${quand.map(esc).join(' · ')}</div>
-      <div class="rc-chiffres">
-        <div><b>${r.total != null ? argent(r.total) : '—'}</b><span>payé</span></div>
+      <div class="rc-chiffres${dec.points > 0 ? ' quatre' : ''}">
+        <div><b>${r.total != null ? argent(r.total) : '—'}</b><span>${dec.points > 0 ? 'de ta poche' : 'payé'}</span></div>
+        ${dec.points > 0 ? `<div class="bleu"><b>${argent(dec.points)}</b><span>en points${nomProg ? ` ${esc(nomProg)}` : ''}</span></div>` : ''}
         <div class="vert"><b>${r.economies != null ? argent(r.economies) : bilanVerdicts(L).rabaisCaisse > 0 ? argent(bilanVerdicts(L).rabaisCaisse) : '—'}</b><span>${r.economies == null && bilanVerdicts(L).rabaisCaisse > 0 ? 'économisé (rabais des lignes)' : 'économisé'}</span></div>
         <div class="${totIci > 0 ? 'rouge' : 'vert'}"><b>${argent(totIci)}</b><span>${totIci > 0 ? 'à réclamer (preuve forte)' : 'à réclamer : aucun écart prouvé'}</span></div>
       </div>
+      ${dec.points > 0 && dec.poche != null ? `<dl class="rc-decomp"><dt>Achats (avant points)</dt><dd>${argent(dec.achats)}</dd>
+        <dt>Payé avec ${dec.ptsEchanges ? `${dec.ptsEchanges.toLocaleString('fr-CA')} pts` : 'des points'}${nomProg ? ` ${esc(nomProg)}` : ''}</dt><dd>−${argent(dec.points)}</dd>
+        <dt class="tot">Payé de ta poche</dt><dd class="tot">${argent(dec.poche)}</dd></dl>
+        <p class="rc-note">Les points échangés ne sont pas un rabais : ils comptent une fois, aujourd'hui, dans tes économies « points compris » (Suivi).</p>` : ''}
+      ${dec.ptsGagnes ? `<div class="rc-banque">+ ${dec.ptsGagnes.toLocaleString('fr-CA')} pts${nomProg ? ` ${esc(nomProg)}` : ''} gagnés${valGagnes != null ? ` (≈ ${argent(valGagnes)})` : ''} · en banque sur ta carte, pas une économie tant que tu ne les échanges pas</div>` : ''}
       ${htmlBilanVerdicts(bilanVerdicts(L))}
       ${totIndicatif > 0 ? `<div class="rc-indicatif-tete">🔎 ${argent(totIndicatif)} de plus que le prix indicatif ${deBan} : à vérifier en magasin</div>` : ''}
       ${totAilleurs > 0 ? `<div class="rc-ailleurs-tete">💡 ${argent(totAilleurs)} de moins ailleurs (${esc(bansAilleurs.join(', '))})</div>` : ''}
@@ -934,7 +947,7 @@ export function htmlDetail(r) {
       ${champ('Nombre d\'articles', r.nombreArticles)}${champ('Sous-total', r.sousTotal != null ? argent(r.sousTotal) : null)}
       ${champ('TPS', r.tps != null ? argent(r.tps) : null)}${champ('TVQ', r.tvq != null ? argent(r.tvq) : null)}${champ('Total', r.total != null ? argent(r.total) : null)}
       ${champ('Économies', r.economies != null ? argent(r.economies) : null)}${champ('Paiement', r.modePaiement)}${champ('Programme', r.programmeFidelite)}
-      ${champ('Points gagnés', r.pointsGagnes)}${champ('Solde de points', r.soldePoints)}${(r.autres || []).map((x) => champ(x.libelle, x.valeur)).join('')}</table>
+      ${champ('Points gagnés', r.pointsGagnes)}${champ('Points échangés', r.pointsEchanges)}${champ('Payé en points', r.argentPoints != null ? argent(r.argentPoints) : null)}${champ('Solde de points', r.soldePoints)}${(r.autres || []).map((x) => champ(x.libelle, x.valeur)).join('')}</table>
       ${v?.resume ? `<p class="doux">${esc(v.resume)}</p>` : ''}
       ${r.texte ? `<details style="margin-top:8px"><summary class="doux">Texte lu</summary><pre style="white-space:pre-wrap;font-size:12px">${esc(r.texte)}</pre></details>` : ''}</div></details>
     <button class="btn rv-principal" id="rcTermine" style="margin-top:14px">✓ Terminé</button>

@@ -5,7 +5,10 @@
 // - lignesAchat : les objets « achat » d'une visite.
 // - bilanVisite : prévu (liste) ↔ payé et économisé (reçu de la même bannière, même jour ou le lendemain).
 // - economiesMois : économies du mois — réelles d'après les reçus ; visites sans reçu : estimées (à part).
+// v200 (étape 6) : les points échangés du mois sont comptés à part (« points »), une seule fois, le jour de l'échange ;
+// les points gagnés ne sont jamais une économie (ils dorment sur la carte).
 // =====================================================================
+import { echangePoints } from './points.js';
 
 const jours = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
 const arr = (x) => Math.round(x * 100) / 100;
@@ -73,13 +76,14 @@ export function bilanVisite(achats, recus, liste, { visite, banniere, date }) {
  */
 export function economiesMois(recus, achats, mois) {
   const par = new Map();
-  let reel = 0, nRecus = 0;
+  let reel = 0, nRecus = 0, points = 0;
   const visitesAvecRecu = new Set();
   for (const r of recus || []) {
     const d = String(r.date || '').slice(0, 10);
     if (!d.startsWith(mois) || !(Number(r.economies) > 0) && !(Number(r.total) > 0)) continue;
     const e = Number(r.economies) || 0;
     reel += e; nRecus++;
+    points += echangePoints(r)?.argent || 0;
     par.set(r.banniere, (par.get(r.banniere) || 0) + e);
   }
   for (const x of achats || []) {
@@ -93,7 +97,7 @@ export function economiesMois(recus, achats, mois) {
     estime += x.economiePrevue || 0; visitesEstimees.add(x.visite);
   }
   return {
-    reel: arr(reel), nRecus, estime: arr(estime), nVisitesEstimees: visitesEstimees.size,
+    reel: arr(reel), nRecus, points: arr(points), pointsCompris: arr(reel + points), estime: arr(estime), nVisitesEstimees: visitesEstimees.size,
     parBanniere: [...par.entries()].map(([banniere, total]) => ({ banniere, total: arr(total) })).sort((a, b) => b.total - a.total),
   };
 }

@@ -7,8 +7,8 @@
 //  - « payé en points » = le montant en dollars écrit sur la ligne d'échange (« Points Scène+ échangés : 2000
 //    (argent Scène+ 20,00 $) ») ; sans montant en dollars lisible, la ligne n'est pas comptée en argent ;
 //  - la valeur d'un point n'est donnée que si elle est CONSTATÉE (dollars ÷ points échangés sur tes reçus).
-// Limite : la ligne d'échange est lue dans les « autres informations » du reçu, dont le libellé varie d'un reçu
-// à l'autre. Une tournure inconnue n'est pas reconnue (rien n'est inventé).
+// Limite : la ligne d'échange est lue dans les champs dédiés (v200), sinon dans les « autres informations » ou une ligne
+// négative du reçu, dont le libellé varie. Une tournure inconnue n'est pas reconnue (rien n'est inventé).
 // =====================================================================
 
 /** Programme (clé de PROGRAMMES) à partir du texte imprimé sur le reçu ; null si inconnu. */
@@ -22,6 +22,7 @@ export function programmeDe(texte) {
   return null;
 }
 
+const arr2 = (x) => Math.round(x * 100) / 100;
 const nombre = (s) => { const n = Number(String(s).replace(/[\s\u00a0\u202f]/g, '').replace(',', '.')); return isFinite(n) ? n : null; };
 
 /**
@@ -41,10 +42,37 @@ export function echangePoints(recu) {
     const points = mPoints ? nombre(mPoints[1]) : null, argent = mArgent ? nombre(mArgent[1]) : null;
     if (points > 0 || argent > 0) return { points: points > 0 ? points : null, argent: argent > 0 ? argent : null };
   }
+  // v200 (étape 6) : l'échange imprimé comme une LIGNE négative du reçu (« ARGENT SCENE+ (POINTS SCENE+ -2000) -20,00 »)
+  for (const l of recu.lignes || []) {
+    const prix = Number(l?.prix);
+    if (!(prix < 0)) continue;
+    const lib = String(l?.libelle || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (!/\b(argent|points?|pts)\b/.test(lib) || !/scene|optimum|\bmoi\b|familiplus|triangle|\bct\b/.test(lib) || /rabais|coupon|gagn|bonus/.test(lib)) continue;
+    const mPoints = /(\d[\d\s\u00a0\u202f]{2,})(?![\d.,])/.exec(lib.replace(/\$|\d+[.,]\d{2}/g, ' '));
+    const points = mPoints ? nombre(mPoints[1]) : null;
+    return { points: points > 0 ? points : null, argent: Math.round(-prix * 100) / 100 };
+  }
   return null;
 }
 
-const arr2 = (x) => Math.round(x * 100) / 100;
+/**
+ * v200 (étape 6, règle de Chris : « ne jamais comptabiliser deux fois une économie ») — les chiffres d'un reçu, séparés :
+ * poche = payé de ta poche (total imprimé) ; points = payé avec des points (échange imprimé, en $) ;
+ * achats = poche + points ; economise = rabais du magasin (« économisé ») ; ptsGagnes = points gagnés (en banque, pas une économie).
+ */
+export function decompositionRecu(recu) {
+  const total = Number(recu?.total);
+  const ech = echangePoints(recu);
+  const points = ech?.argent > 0 ? ech.argent : 0;
+  const poche = Number.isFinite(total) && recu?.total != null ? total : null;
+  return {
+    poche, points, ptsEchanges: ech?.points || null,
+    achats: poche != null ? arr2(poche + points) : null,
+    economise: recu?.economies != null && Number.isFinite(Number(recu.economies)) ? Number(recu.economies) : null,
+    ptsGagnes: Number(recu?.pointsGagnes) > 0 ? Number(recu.pointsGagnes) : null,
+  };
+}
+
 
 /**
  * Bilan par carte et par magasin, d'après les reçus où un programme de fidélité est imprimé.
@@ -68,7 +96,7 @@ export function bilanPoints(recus, cartes = [], depuis = '') {
     const ech = echangePoints(r);
     for (const x of [l, p]) {
       x.nRecus++;
-      x.achats += Number(r.total) > 0 ? Number(r.total) : 0;
+      x.achats += (Number(r.total) > 0 ? Number(r.total) : 0) + (ech?.argent || 0);   // v200 : achats = payé de ta poche + payé en points
       x.pointsGagnes += Number(r.pointsGagnes) > 0 ? Number(r.pointsGagnes) : 0;
       if (ech) { x.pointsEchanges += ech.points || 0; x.argentEchange += ech.argent || 0; }
     }

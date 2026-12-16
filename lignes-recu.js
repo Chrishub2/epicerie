@@ -85,9 +85,10 @@ const NATURES = [
   ['coupon', /^(coupons?|bon de r[eé]duction)\b/i],
   ['sac', /^sacs?\b|\bsacs? (plastique|r[eé]utilisables?|papier)\b/i],
   ['frais', /^([eé]co-?frais|frais (environnement|[eé]co|de service))\b/i],
+  ['points', /^(argent|points?|pts)\s+(sc[eè]ne|pc\s*optimum|optimum|moi|familiplus|triangle|ct)\b/i],   // v200 : « ARGENT SCENE+ (POINTS SCENE+ -2000) » = payé en points
 ];
 
-/** Nature d'une ligne de reçu : 'consigne' | 'coupon' | 'sac' | 'frais' | 'produit'. */
+/** Nature d'une ligne de reçu : 'consigne' | 'coupon' | 'sac' | 'frais' | 'points' | 'produit'. */
 export function natureLigne(l) {
   const t = String(l?.libelle || '').trim();
   for (const [n, re] of NATURES) if (re.test(t)) return n;

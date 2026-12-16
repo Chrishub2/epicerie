@@ -74,6 +74,7 @@ export async function lireRecu(blobs, etat, liste = [], attendus = []) {
     date: t(r.date), heure: t(r.heure), caisse: t(r.caisse), caissier: t(r.caissier), transaction: t(r.transaction),
     nombreArticles: r.nombre_articles, sousTotal: r.sous_total, total: r.total, tps: r.tps, tvq: r.tvq, economies: r.economies,
     modePaiement: t(r.mode_paiement), programmeFidelite: t(r.programme_fidelite), pointsGagnes: r.points_gagnes, soldePoints: r.solde_points,
+    pointsEchanges: r.points_echanges ?? null, argentPoints: r.argent_points ?? null,   // v200 : échange de points (champs dédiés)
     autres: r.autres || [], verification: r.verification || null, source: 'ia',
     lignes: (r.lignes || []).map((l) => ({ libelle: l.libelle, nomClair: t(l.nom_clair), marque: t(l.marque), format: t(l.format),
       code: l.code_barres ? String(l.code_barres).replace(/\D/g, '') || null : null, quantite: l.quantite, poids: t(l.poids),

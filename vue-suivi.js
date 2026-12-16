@@ -11,6 +11,7 @@ import { aRacheter } from './plan.js';
 import { formatLisible } from './normalise.js';
 import { MIN_RABAIS, rabaisAVenir, textesCycle } from './cycles.js';
 import { bilanPoints } from './points.js';
+import { valeurPoints, unite as uniteProgramme } from './fidelite.js';
 import { PROGRAMMES, BANNIERES_MAGASIN } from './demo-data.js';
 import { FRAICHEUR_MAX_JOURS, CIBLE_CONTROLE, CONTROLE_PAR_SEMAINE, fraicheurBannieres, controleSemaine, bilanControles, economiesParMois, prixQuiOntBouge } from './suivi.js';
 
@@ -24,18 +25,32 @@ const carte = (titre, corps) => `<div class="carte"><h2>${titre}</h2>${corps}</d
 function htmlEconomies(e, auj) {
   const mois = economiesParMois(e.recus, e.achats, auj, 6);
   const total = mois.reduce((s, m) => s + m.reel, 0);
+  const totalPoints = mois.reduce((s, m) => s + (m.points || 0), 0);   // v200 : points échangés, comptés une fois (jour de l'échange)
   const totalEstime = mois.reduce((s, m) => s + m.estime, 0);
-  if (!(total > 0.004) && !(totalEstime > 0.004)) {
+  if (!(total > 0.004) && !(totalPoints > 0.004) && !(totalEstime > 0.004)) {
     return carte('💰 Économies', '<p class="doux">Rien à montrer pour l\'instant. Les économies viennent de tes reçus (Plus → Mes reçus) et des rabais prévus quand tu retires les articles achetés.</p>');
   }
   const parBan = new Map();
   for (const m of mois) for (const b of m.parBanniere) parBan.set(b.banniere, (parBan.get(b.banniere) || 0) + b.total);
   const bans = [...parBan.entries()].filter(([, t]) => t > 0.004).sort((a, b) => b[1] - a[1]);
-  return carte('💰 Économies', `<p style="margin:0 0 8px">6 derniers mois : <b class="plan-vert" style="font-size:20px">−${argent(total)}</b> d'après tes reçus${totalEstime > 0.004 ? ` <span class="doux">· environ −${argent(totalEstime)} de plus estimés (visites sans reçu)</span>` : ''}</p>
-    <div class="tableau-wrap"><table class="comp"><tr class="doux"><td>Mois</td><td>D'après les reçus</td><td>Reçus</td><td>Estimé sans reçu</td></tr>
-    ${mois.map((m) => `<tr><td>${esc(nomMois(m.mois))}</td><td>${m.reel > 0.004 ? `<b>−${argent(m.reel)}</b>` : '—'}</td><td>${m.nRecus || '—'}</td><td class="doux">${m.estime > 0.004 ? `≈ −${argent(m.estime)}` : '—'}</td></tr>`).join('')}</table></div>
-    ${bans.length ? `<p class="doux" style="margin-top:8px">Par magasin : ${bans.map(([b, t]) => `${esc(nomBanniere(b))} −${argent(t)}`).join(' · ')}</p>` : ''}
-    <p class="doux">« D'après les reçus » = les rabais imprimés sur tes reçus. « Estimé » = les rabais prévus par l'app, gardés à part.</p>`);
+  // En banque : solde imprimé le plus récent de chaque carte, jamais ajouté aux économies
+  const banque = bilanPoints(e.recus, e.cartes).programmes.filter((p) => p.solde).map((p) => {
+    const nom = PROGRAMMES[p.programme] || p.programme;
+    if (uniteProgramme(p.programme) === 'argent') return `${esc(nom)} ${argent(p.solde.solde)} au ${esc(jourCourt(p.solde.date))}`;
+    const v = valeurPoints(p.solde.solde, p.programme);
+    return `${esc(nom)} ${p.solde.solde.toLocaleString('fr-CA')} pts${v != null ? ` (≈ ${argent(v)})` : ''} au ${esc(jourCourt(p.solde.date))}`;
+  });
+  const avecPoints = totalPoints > 0.004;
+  return carte('💰 Économies, points compris', `<p style="margin:0 0 4px">6 derniers mois, d'après tes reçus : <b class="plan-vert" style="font-size:20px">−${argent(total + totalPoints)}</b></p>
+    <div class="decomp-eco"><span>Rabais imprimés sur tes reçus</span><span>−${argent(total)}</span>
+      <span>Payé avec tes points (échangés)</span><span>${avecPoints ? `−${argent(totalPoints)}` : '0,00 $'}</span>
+      <span class="tot">Total, chaque dollar une fois</span><span class="tot">−${argent(total + totalPoints)}</span></div>
+    ${banque.length ? `<div class="eco-banque">En banque, pas compté : ${banque.join(' · ')}</div>` : ''}
+    ${totalEstime > 0.004 ? `<p class="doux" style="margin:6px 0 0">Environ −${argent(totalEstime)} de plus estimés (visites sans reçu), gardés à part.</p>` : ''}
+    <div class="tableau-wrap"><table class="comp"><tr class="doux"><td>Mois</td><td>Rabais</td>${avecPoints ? '<td>En points</td>' : ''}<td>Reçus</td><td>Estimé sans reçu</td></tr>
+    ${mois.map((m) => `<tr><td>${esc(nomMois(m.mois))}</td><td>${m.reel > 0.004 ? `<b>−${argent(m.reel)}</b>` : '—'}</td>${avecPoints ? `<td>${m.points > 0.004 ? `−${argent(m.points)}` : '—'}</td>` : ''}<td>${m.nRecus || '—'}</td><td class="doux">${m.estime > 0.004 ? `≈ −${argent(m.estime)}` : '—'}</td></tr>`).join('')}</table></div>
+    ${bans.length ? `<p class="doux" style="margin-top:8px">Rabais par magasin : ${bans.map(([b, t]) => `${esc(nomBanniere(b))} −${argent(t)}`).join(' · ')}</p>` : ''}
+    <p class="doux">Les rabais comptent le jour de l'achat ; les points, le jour où tu les échanges. Les points gagnés restent en banque tant que tu ne les échanges pas. Le « coût après points » de la Liste et de « Ton plan » n'entre jamais ici.</p>`);
 }
 
 function htmlRabaisListe(e) {
@@ -89,7 +104,7 @@ function htmlPoints(e) {
   }).join('');
   return carte('💳 Points de fidélité', `<p style="margin:0 0 4px">Payé avec tes points : <b class="plan-vert" style="font-size:20px">${b.argentEchange > 0.004 ? `−${argent(b.argentEchange)}` : '0,00 $'}</b>
     <span class="doux">d'après tes reçus${b.depuis ? `, du ${esc(jourCourt(b.depuis))} au ${esc(jourCourt(b.jusqua))}` : ''}</span></p>${parProg}
-    <p class="doux">Compté à part des économies ci-dessus. Seulement ce qui est imprimé sur tes reçus : le montant en dollars de chaque échange, jamais une valeur supposée du point. « Points gagnés » dépend de ce que le reçu affiche.</p>`);
+    <p class="doux">Déjà dans « Économies, points compris » ci-dessus, une seule fois. « Achats » = payé de ta poche + payé en points. Seulement ce qui est imprimé sur tes reçus : le montant en dollars de chaque échange, jamais une valeur supposée du point. « Points gagnés » dépend de ce que le reçu affiche.</p>`);
 }
 
 function htmlRachats(e, auj) {
