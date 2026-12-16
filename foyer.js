@@ -33,3 +33,47 @@ export function messageCompte(err) {
   if (/Code d'invitation invalide/i.test(m)) return 'Code du foyer introuvable : vérifie les lettres et les chiffres';
   return m;
 }
+
+// ---------------------------------------------------------------------
+// v202 — Mode membre (maquette journal/maquettes/famille-v1.html, accord de Chris 16 déc. ; choix 2-B et 4-A).
+// Un membre de la famille voit une app simplifiée : Liste, Comparer, Recettes, et dans Plus seulement
+// Suivi, Mes reçus et Mon foyer. Affichage seulement : rien n'est verrouillé ni effacé en base.
+// Réglage propre à ce téléphone (localStorage) : '1' = mode membre, '0' = app complète, absent = pas encore décidé.
+// ---------------------------------------------------------------------
+export const PREF_MODE_MEMBRE = 'mode.membre';
+export const SECTIONS_MEMBRE = ['suivi', 'recus', 'foyer'];   // dans cet ordre, comme la maquette
+export const ONGLETS_CACHES_MEMBRE = ['magasins'];
+
+/** Lit le réglage du téléphone : true, false ou null (jamais décidé). */
+export function lireModeMembre(stockage = globalThis.localStorage) {
+  try { const v = stockage?.getItem(PREF_MODE_MEMBRE); return v === '1' ? true : v === '0' ? false : null; } catch { return null; }
+}
+
+/** Écrit le réglage et prévient l'app pour qu'elle se redessine. */
+export function ecrireModeMembre(actif, stockage = globalThis.localStorage) {
+  try { stockage?.setItem(PREF_MODE_MEMBRE, actif ? '1' : '0'); } catch { /* navigation privée */ }
+  try { globalThis.document?.dispatchEvent(new Event('mode-membre')); } catch { /* hors navigateur */ }
+}
+
+/** Vrai si ce téléphone affiche l'app simplifiée. */
+export function estModeMembre(stockage = globalThis.localStorage) {
+  return lireModeMembre(stockage) === true;
+}
+
+/**
+ * Décision par défaut, seulement quand le téléphone n'a encore rien décidé (réglage absent) :
+ * un compte qui n'est pas l'administrateur, dans un foyer d'au moins 2 membres, passe en mode membre
+ * (cas d'un membre qui réinstalle l'app : il retrouve son foyer sans repasser par « Joindre »).
+ * @returns {boolean|null} la valeur à écrire, ou null pour ne rien changer
+ */
+export function modeMembreParDefaut({ reglage, admin, nbMembres }) {
+  if (reglage !== null && reglage !== undefined) return null;
+  if (admin === true) return false;
+  return nbMembres >= 2 ? true : null;
+}
+
+/** Entrées du menu Plus à montrer : toutes, ou celles du mode membre dans l'ordre de la maquette. */
+export function filtrerMenuPlus(menu, membre) {
+  if (!membre) return menu;
+  return SECTIONS_MEMBRE.map((k) => menu.find((m) => m[0] === k)).filter(Boolean);
+}

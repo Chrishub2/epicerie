@@ -13,7 +13,7 @@ import { ajouterTache } from './attente.js';
 import * as Sync from './sync.js';
 import * as P from './produits.js';
 import * as Commun from './commun.js';
-import { messageCompte } from './foyer.js';
+import { messageCompte, estModeMembre, ecrireModeMembre, filtrerMenuPlus, SECTIONS_MEMBRE } from './foyer.js';
 import { aPhotoPro, photoDe } from './visuels.js';
 import { texteRecherche, sansAccents as sansAccentsNom } from './noms.js';
 import { monterCirculaires } from './circulaires.js';
@@ -28,6 +28,7 @@ let section = null;
 export function allerASection(s) { section = s; }
 
 export function vuePlus(v) {
+  if (section && estModeMembre() && !SECTIONS_MEMBRE.includes(section)) section = null;   // v202 : section cachée au membre
   if (section === 'cartes') return vueCartes(v);
   if (section === 'rabais') return vueRabais(v);
   if (section === 'catalogue') return vueCatalogue(v);
@@ -56,7 +57,7 @@ export function vuePlus(v) {
     ['apparence', '🎨', 'Apparence (skins)', `${SKINS.find((s) => s.id === skinActuel())?.nom || 'Classique'} · ${{ auto: 'selon le téléphone', clair: 'clair', sombre: 'sombre' }[themeActuel()]}`],
     ['sauvegarde', '💾', 'Sauvegarde et mode démo', 'Exporter, importer, réinitialiser'],
   ];
-  v.innerHTML = menu.map(([k, ic, t, s]) => `<button class="carte rang" data-s="${k}" style="width:100%;text-align:left;font:inherit;color:inherit">
+  v.innerHTML = filtrerMenuPlus(menu, estModeMembre()).map(([k, ic, t, s]) => `<button class="carte rang" data-s="${k}" style="width:100%;text-align:left;font:inherit;color:inherit">
     <span style="font-size:24px">${ic}</span><span class="grandir"><b>${t}</b><div class="doux">${s}</div></span><span>›</span></button>`).join('')
 ;
   $$('[data-s]', v).forEach((b) => b.onclick = () => { section = b.dataset.s; vuePlus(v); });
@@ -580,6 +581,8 @@ function vueFoyer(v) {
       <div class="rang"><code style="font-size:22px;letter-spacing:2px" class="grandir">${esc(st.foyer.code_invitation)}</code><button class="btn sec" id="fPartager">Partager</button></div>
       <p class="doux">L'autre personne ouvre l'app, crée son compte (courriel + mot de passe), puis entre ce code.</p>
       <button class="btn" id="fSync" style="width:100%;margin-top:6px">🔄 Synchroniser maintenant</button></div>
+      <div class="carte"><label class="item" style="cursor:pointer;margin:0"><input type="checkbox" id="fModeMembre"${estModeMembre() ? ' checked' : ''}><div class="grandir"><div class="nom">Affichage simple</div>
+        <div class="info">Liste, Comparer et Recettes, plus Suivi, Mes reçus et Mon foyer. Décoche pour voir toutes les sections sur ce téléphone.</div></div></label></div>
       <div class="carte"><h2>Photos</h2>
       <p class="doux">${enLigne} photo(s) sauvegardée(s) dans la base. Tu peux les retirer du téléphone pour libérer de l'espace : elles se rechargent au besoin (avec réseau).</p>
       <button class="btn sec" id="fLiberer" style="width:100%">🧹 Libérer l'espace sur ce téléphone</button></div>
@@ -594,6 +597,8 @@ function vueFoyer(v) {
   }
   v.innerHTML = html;
   brancherRetour(v);
+  const caseMembre = $('#fModeMembre', v);
+  if (caseMembre) caseMembre.onchange = () => { ecrireModeMembre(caseMembre.checked); toast(caseMembre.checked ? 'Affichage simple sur ce téléphone' : 'Toutes les sections sont affichées'); };
   // v185 — Partage des prix avec la communauté : éteint par défaut, le texte complet est montré avant le « oui »
   const zonePartage = $('#zonePartage', v);
   if (zonePartage) {

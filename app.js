@@ -19,6 +19,7 @@ import { pertinenceApprox, poidsHabitude } from './recherche-floue.js';
 import { calendrierHtml } from './calendrier.js';
 import { REMPLACEMENTS, REMPLACEMENT_DEFAUT, remplacementDe, definirRemplacement, meilleursChoix, DICO_ATTRIBUTS, attributDe, caracteristiques, definirCaracteristique, retirerCaracteristique } from './choix.js';
 import { vuePlus, afficherPhoto, allerASection, nouveauRecu, ouvrirReleve, ouvrirDetailRecu } from './plus.js';
+import { estModeMembre, ONGLETS_CACHES_MEMBRE } from './foyer.js';
 import { vueComparaison, tableauOffres, nomCle, coutPour, cleOffre, optimiser, besoinDe, offresPanierDuFoyer } from './comparer.js';
 import { resumePlan, aRacheter, nombreEmballages } from './plan.js';
 import { lignesAchat, derniereVisite, bilanVisite, economiesMois } from './bilan.js';
@@ -81,6 +82,8 @@ function majEntete() {
 
 $$('#onglets button').forEach((b) => b.onclick = () => { onglet = b.dataset.onglet; rendre(); });
 S.abonner(() => rendre());
+// v202 — mode membre changé (Mon foyer, ou décidé au démarrage de la synchro) : redessiner
+document.addEventListener('mode-membre', () => { if (!document.querySelector('dialog[open]')) rendre(); });
 brancherPrixCommuns((e) => Commun.prixPourFoyer(Sync.prixCommuns(), e.articles, e.magasins, e.prix));
 Sync.surChangement((st) => {
   brancherPrixCommuns((e) => Commun.prixPourFoyer(Sync.prixCommuns(), e.articles, e.magasins, e.prix));   // nouveaux prix partagés reçus
@@ -130,6 +133,10 @@ document.addEventListener('compter-points', () => { if (document.body.classList.
 export function rendre() {
   appliquerRegistre(S.get().bannieres);   // bannières ajoutées depuis Flipp : disponibles dans Magasins
   majEntete();
+  // v202 — mode membre (maquette famille-v1) : onglet Magasins caché ; s'il était ouvert, retour à la Liste
+  const membre = estModeMembre();
+  if (membre && ONGLETS_CACHES_MEMBRE.includes(onglet)) onglet = 'liste';
+  $$('#onglets button').forEach((b) => { b.hidden = membre && ONGLETS_CACHES_MEMBRE.includes(b.dataset.onglet); });
   $$('#onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.onglet === onglet));
   document.body.classList.toggle('onglet-liste', onglet === 'liste');
   document.body.classList.remove('pc-large');   // v169 : remis par vueListe en Prépa. sur le PC seulement
@@ -1120,7 +1127,7 @@ function htmlPlan(cols, rangees) {
   if (!plan && !rachats.length) return '';
   planCourant = r;
   let replie = false;
-  try { replie = localStorage.getItem(PREF_PLAN_REPLIE) === '1'; } catch { /* navigation privée */ }
+  try { const p = localStorage.getItem(PREF_PLAN_REPLIE); replie = p === '1' || (p === null && estModeMembre()); } catch { /* navigation privée */ }   // v202 : replié par défaut en mode membre (choix 3-A)
   const utilise = !!r && r.affect.length > 0 && r.affect.every((x) => x.l.magasinCible === x.choix.cle);
   const nArrets = r ? new Set(r.affect.map((x) => x.choix.cle)).size : 0;
   if (replie) {

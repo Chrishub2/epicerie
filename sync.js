@@ -15,7 +15,7 @@ import { fetchPlafonne } from './plafond-trafic.js';
 import { versionActuelle } from './maj.js';
 import { envoyerParPaquets, lireParPaquets, filtreApres, clePrix, SOURCES_RAFRAICHIES, fusionner3 } from './envoi.js';
 import * as Commun from './commun.js';
-import { choisirAdhesion } from './foyer.js';
+import { choisirAdhesion, lireModeMembre, ecrireModeMembre, modeMembreParDefaut } from './foyer.js';
 
 // type d'objet en base → collection de l'état local
 const COLLECTIONS = {
@@ -142,7 +142,13 @@ async function demarrer() {
   if (!abonne) { S.abonner(() => planifierEnvoi()); abonne = true; }
   signaler();
   // v182 — catalogue commun : lu après le foyer (jamais bloquant), puis les fiches du foyer sont proposées
-  sb.rpc('est_admin').then(({ data }) => { admin = data === true; signaler(); }, () => {});
+  sb.rpc('est_admin').then(({ data }) => {
+    admin = data === true;
+    // v202 — mode membre par défaut (une seule fois par téléphone) : compte non administrateur dans un foyer de 2 membres ou plus
+    const defaut = modeMembreParDefaut({ reglage: lireModeMembre(), admin, nbMembres: membres.length });
+    if (defaut !== null) ecrireModeMembre(defaut);
+    signaler();
+  }, () => {});
   chargerCommun().then(proposerFiches).catch(() => {});
 }
 let abonne = false;
@@ -217,7 +223,8 @@ export async function creerFoyer(nomFoyer, prenom, garderDonnees) {
   }
   const { data: nouveau, error } = await sb.rpc('creer_foyer', { p_nom: nomFoyer, p_nom_affiche: prenom });
   if (error) throw error;
-  meta = { foyerId: nouveau || undefined, empreintes: {} }; ecrireMeta();   // v201 : ce téléphone suit le foyer qu'il vient de créer
+  meta = { foyerId: nouveau || undefined, empreintes: {} }; ecrireMeta();
+  ecrireModeMembre(false);   // v202 : celui qui crée le foyer garde l'app complète   // v201 : ce téléphone suit le foyer qu'il vient de créer
   await demarrer();
 }
 
@@ -226,7 +233,8 @@ export async function joindreFoyer(code, prenom) {
   const { data: joint, error } = await sb.rpc('joindre_foyer', { p_code: code, p_nom_affiche: prenom });
   if (error) throw error;
   S.maj((e) => { for (const c of Object.values(COLLECTIONS)) e[c] = []; });
-  meta = { foyerId: joint || undefined, empreintes: {} }; ecrireMeta();   // v201 : ce téléphone suit le foyer qu'il vient de joindre
+  meta = { foyerId: joint || undefined, empreintes: {} }; ecrireMeta();
+  ecrireModeMembre(true);   // v202 : celui qui joint un foyer voit l'app simplifiée (réglable dans Mon foyer)   // v201 : ce téléphone suit le foyer qu'il vient de joindre
   await demarrer();
 }
 

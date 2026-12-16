@@ -432,6 +432,7 @@ nav.onglets { position: fixed; bottom: 0; left: 0; right: 0; z-index: 6; display
   background: var(--carte); border-top: 1px solid var(--ligne); padding-bottom: env(safe-area-inset-bottom); }
 nav.onglets button { flex: 1; border: 0; background: none; color: var(--doux); padding: 8px 0 10px;
   font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+nav.onglets button[hidden] { display: none; }   /* v202 : onglet caché en mode membre */
 nav.onglets button span { font-size: 20px; }
 nav.onglets button.actif { color: var(--accent); font-weight: 600; }
 /* Liste des reçus : tableau Magasin · Date · Total, bouton photo flottant au-dessus des onglets */
