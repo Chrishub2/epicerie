@@ -130,6 +130,24 @@ body.saisie-active nav.onglets { opacity: .25; pointer-events: none; }
 .champ-ajout.charge button:not(.fermer-saisie)::after { content: ''; display: inline-block; width: 16px; height: 16px; border-radius: 50%;
   border: 2px solid currentColor; border-right-color: transparent; animation: tourne .8s linear infinite; }
 @keyframes tourne { to { transform: rotate(360deg); } }
+/* v199 : offres de la carte lues sur des captures (Plus → Cartes fidélité) */
+button.lien { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); font-weight: 600; text-decoration: underline; cursor: pointer; }
+.ia-lecture { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.ia-rond { position: relative; width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--carte-2, rgba(127,127,127,.15)); }
+.ia-anneau { position: absolute; inset: 3px; border-radius: 50%; border: 3px solid rgba(127,127,127,.2); border-top-color: var(--accent); border-right-color: var(--accent); animation: tourne .9s linear infinite; }
+.ia-symbole { font-size: 18px; }
+@media (prefers-reduced-motion: reduce) { .ia-anneau { animation-duration: 2.4s; } }
+.op-resume { background: var(--vert-fond); color: var(--vert); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.op-resume .doux { color: inherit; opacity: .8; }
+.op-titre { font-size: 13px; margin: 14px 2px 4px; color: var(--doux); font-weight: 600; }
+.op-rang { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: center; background: var(--carte); border-radius: 12px; padding: 7px 10px; margin-top: 6px; }
+.op-rang.op-non { opacity: .65; }
+.op-photo { width: 40px; height: 40px; border-radius: 8px; background: #fff; display: grid; place-items: center; overflow: hidden; font-size: 18px; }
+.op-photo img { width: 100%; height: 100%; object-fit: contain; }
+.op-photo.vide { background: transparent; border: 1px dashed var(--ligne, rgba(127,127,127,.3)); }
+.op-det { display: block; font-size: 12px; }
+.op-pts { text-align: right; color: var(--vert); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.op-pts small { display: block; color: var(--doux); font-weight: 400; font-size: 11px; }
 .puces-mag { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(62px, 1fr); gap: 5px; margin: 8px auto 0;
   max-width: 720px; overflow-x: auto; scrollbar-width: none; }
 .puces-mag button { font: inherit; font-size: 12px; padding: 5px 2px; border-radius: 999px; cursor: pointer;

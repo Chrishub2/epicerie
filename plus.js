@@ -18,7 +18,8 @@ import { texteRecherche, sansAccents as sansAccentsNom } from './noms.js';
 import { monterCirculaires } from './circulaires.js';
 import { natureLigne, etatLigne, candidatsLignes, choixEvident, ressemblanceMutuelle, lignesIdentiques, listeDuRecu, articleListeDeLigne } from './lignes-recu.js';
 import { gtinVariantes, formatLisible } from './normalise.js';
-import { valeurPoints, echangeable, unite } from './fidelite.js';
+import { valeurPoints, echangeable, unite, programme as regleProgramme } from './fidelite.js';
+import { lireOffres, lierOffres, fusionnerOffres, offresEnCours, resumeLecture } from './offres-perso.js';
 
 const JSBARCODE = 'https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js';
 // Valeur d'un point et règles d'échange : registre des programmes (app/fidelite.js), règles vérifiées seulement.
@@ -114,7 +115,9 @@ function vueCartes(v) {
       return `<div class="carte" data-c="${c.id}"><div class="rang"><b class="grandir">${esc(PROGRAMMES[c.programme] || c.programme)}</b><span class="doux">${esc(c.titulaire)}</span></div>
         <div class="doux">N° •••• ${esc(c.numero.slice(-4))}</div>
         <div>${solde && unite(c.programme) === 'argent' ? `<b>${argent(solde.solde)} en Argent CT</b> <span class="doux">au ${esc(solde.date)}</span>` : solde ? `<b>${solde.solde.toLocaleString('fr-CA')} points</b>${val != null ? ` ≈ ${argent(val)}` : ''} <span class="doux">au ${esc(solde.date)}</span>${ech && ech.dollars !== val ? `<div class="doux">Échangeable maintenant : ${argent(ech.dollars)}</div>` : ''}` : '<span class="doux">Solde inconnu</span>'}</div>
+        ${regleProgramme(c.programme) ? htmlOffresCarte(e, c) : ''}
         <div class="rang envelopper" style="margin-top:8px"><button class="btn" data-montrer>Montrer à la caisse</button>
+          ${regleProgramme(c.programme) ? '<button class="btn sec" data-lireoffres>📷 Lire mes offres</button>' : ''}
           <button class="btn sec" data-solde>Mettre à jour les points</button><button class="btn danger" data-sup>Retirer</button></div></div>`;
     }).join('')
     + `<div class="carte"><h2>Ajouter une carte</h2>
@@ -137,7 +140,109 @@ function vueCartes(v) {
       if (s && isFinite(n)) S.maj((x) => x.points.push({ carteId: c.id, date: aujourdhui(), solde: n, source: 'manuel' }));
     };
     el.querySelector('[data-sup]').onclick = () => { if (confirm('Retirer cette carte ?')) S.maj((x) => { x.cartes = x.cartes.filter((y) => y.id !== c.id); }); };
+    el.querySelector('[data-lireoffres]')?.addEventListener('click', () => choisirCaptures(c, v));
+    el.querySelector('[data-voiroffres]')?.addEventListener('click', () => montrerOffres(c));
   });
+}
+
+// --- v199 : offres de la carte lues sur des captures (étape 5, maquette offres-perso-v1) ---------------
+const offresDeCarte = (e, c) => offresEnCours(e.offresPerso || [], aujourdhui()).filter((o) => o.programme === c.programme);
+
+function htmlOffresCarte(e, c) {
+  const o = offresDeCarte(e, c);
+  if (!o.length) return '<div class="doux" style="margin-top:6px">Offres de la carte : aucune lue</div>';
+  const r = resumeLecture(o);
+  return `<div style="margin-top:6px"><button class="lien" data-voiroffres>${r.total} offre${r.total > 1 ? 's' : ''} en cours</button>
+    <span class="doux"> · ${r.liees} sur tes produits${r.panier ? ` · ${r.panier} sur le panier` : ''}</span></div>`;
+}
+
+/** Choix des captures (plusieurs d'un coup), puis lecture par l'IA, 6 captures par lecture. */
+function choisirCaptures(c, v) {
+  if (!navigator.onLine) { toast('Pas de réseau : la lecture des offres se fait en ligne'); return; }
+  const i = document.createElement('input');
+  i.type = 'file'; i.accept = 'image/*'; i.multiple = true;
+  i.onchange = () => { const f = [...(i.files || [])]; if (f.length) lireCaptures(c, f, v); };
+  i.click();
+}
+
+async function lireCaptures(c, fichiers, v) {
+  const nom = PROGRAMMES[c.programme] || c.programme;
+  ouvrirModale(`Offres ${nom}`, `<div class="ia-lecture"><span class="ia-rond"><span class="ia-anneau"></span><span class="ia-symbole" aria-hidden="true">✨</span></span>
+    <div><b>Lecture de ${fichiers.length} capture${fichiers.length > 1 ? 's' : ''}</b><div class="doux" id="opEtat">Préparation des images…</div></div></div>`);
+  const auj = aujourdhui();
+  try {
+    const blobs = [];
+    for (const f of fichiers.slice(0, 30)) blobs.push(await S.compresser(f, 1800));
+    const lots = [];
+    for (let k = 0; k < blobs.length; k += 6) lots.push(blobs.slice(k, k + 6));
+    let nouvelles = [], solde = null, ecartees = 0, echecs = 0;
+    for (const [n, lot] of lots.entries()) {
+      const etat = document.getElementById('opEtat');
+      if (etat) etat.textContent = lots.length > 1 ? `Lecture par l'IA, lot ${n + 1} sur ${lots.length}…` : "Lecture par l'IA…";
+      const data = await Sync.lireAvecIA('offres', lot);
+      if (!data) { echecs++; continue; }
+      const r = lireOffres(data, { programmeCarte: c.programme, auj });
+      nouvelles = fusionnerOffres(nouvelles, r.offres, { auj, uid: () => S.uid('op') });   // doublons entre lots retirés
+      if (r.solde != null) solde = r.solde;
+      ecartees += r.ecartees.length;
+    }
+    if (!nouvelles.length && echecs) { ouvrirModale(`Offres ${nom}`, `<p>Lecture impossible : ${esc(Sync.derniereErreurIA() || 'erreur inconnue')}.</p>`); return; }
+    const e = S.get();
+    nouvelles = lierOffres(nouvelles, e.articles, prixConnusBanniere(e, nouvelles[0]?.bannieres?.[0]));
+    S.maj((x) => {
+      x.offresPerso = fusionnerOffres(x.offresPerso || [], nouvelles, { auj, uid: () => S.uid('op') });
+      const dernier = (x.points || []).filter((p) => p.carteId === c.id).sort((a, b) => b.date.localeCompare(a.date))[0];
+      if (solde != null && (!dernier || dernier.date < auj || dernier.solde !== solde)) x.points.push({ carteId: c.id, date: auj, solde, source: 'capture' });
+    });
+    montrerOffres(c, { lues: nouvelles.length, solde, ecartees, echecs });
+    vueCartes(v);
+  } catch (err) {
+    console.warn('offres : lecture interrompue', err);
+    ouvrirModale(`Offres ${nom}`, `<p>Lecture interrompue. Réessaie avec moins de captures.</p>`);
+  }
+}
+
+/** Prix connus des fiches à une bannière : Map(articleId → [montants]) (aide la liaison, comme pour les reçus). */
+function prixConnusBanniere(e, banniere) {
+  const m = new Map();
+  for (const p of e.prix || []) {
+    if (p.banniere !== banniere || p.annule || !(p.prixNum > 0)) continue;
+    (m.get(p.articleId) || m.set(p.articleId, []).get(p.articleId)).push(p.prixNum);
+  }
+  return m;
+}
+
+function htmlOffre(o, a) {
+  const img = a ? photoDe(a) : '';
+  const pts = `${o.pts.toLocaleString('fr-CA')} pts${o.valeur != null ? `<small>${argent(o.valeur)}</small>` : ''}`;
+  const titre = o.portee === 'panier' ? `Achat de ${argent(o.depense)} et plus` : a?.nom || o.nom || o.texte;
+  const details = [o.marque, o.format, o.portee !== 'panier' && o.minimum > 1 ? `à l'achat de ${o.minimum}` : '',
+    o.portee === 'non_compte' ? `pour chaque ${argent(o.depense)} : non compté` : '',
+    o.utilisations ? `${o.utilisations} utilisation${o.utilisations > 1 ? 's' : ''}` : '', `jusqu'au ${o.fin.slice(8, 10)}/${o.fin.slice(5, 7)}`,
+    o.section === 'publiques' ? 'publique' : ''].filter(Boolean);
+  return `<div class="op-rang${o.portee === 'produit' && !a ? ' op-non' : ''}">
+    <span class="op-photo${img || o.portee === 'panier' ? '' : ' vide'}">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : o.portee === 'panier' ? '🛒' : ''}</span>
+    <span><b>${esc(titre)}</b>${o.coupe && o.portee !== 'panier' ? ' <span class="doux">(nom coupé)</span>' : ''}<span class="doux op-det">${esc(details.join(' · '))}</span></span>
+    <span class="op-pts">${pts}</span></div>`;
+}
+
+function montrerOffres(c, bilan = null) {
+  const e = S.get();
+  const o = offresDeCarte(e, c);
+  const r = resumeLecture(o);
+  const parId = new Map(e.articles.map((a) => [a.id, a]));
+  const tri = (l) => l.sort((x, y) => (x.section === 'activees' ? 0 : 1) - (y.section === 'activees' ? 0 : 1) || (y.valeur ?? 0) - (x.valeur ?? 0));
+  const bloc = (titre, l) => (l.length ? `<h3 class="op-titre">${titre}</h3>${tri(l).map((x) => htmlOffre(x, parId.get(x.articleId))).join('')}` : '');
+  const tete = bilan ? `<div class="op-resume"><b>${bilan.lues} offre${bilan.lues > 1 ? 's' : ''} lue${bilan.lues > 1 ? 's' : ''}</b>${bilan.solde != null ? ` · solde mis à jour : <b>${unite(c.programme) === 'argent' ? argent(bilan.solde) : `${bilan.solde.toLocaleString('fr-CA')} pts`}</b>` : ''}
+      ${bilan.ecartees ? `<div class="doux">${bilan.ecartees} offre${bilan.ecartees > 1 ? 's' : ''} écartée${bilan.ecartees > 1 ? 's' : ''} : points illisibles.</div>` : ''}
+      ${bilan.echecs ? `<div class="doux">${bilan.echecs} lot${bilan.echecs > 1 ? 's' : ''} non lu${bilan.echecs > 1 ? 's' : ''} : ${esc(Sync.derniereErreurIA() || '')}</div>` : ''}</div>` : '';
+  ouvrirModale(`Offres ${PROGRAMMES[c.programme] || c.programme}`, `${tete}
+    <p class="doux">${r.total} en cours : ${r.perso} activée${r.perso > 1 ? 's' : ''} sur ta carte, ${r.liees} sur tes produits. Les points s'ajoutent à un prochain achat : ils ne baissent jamais le prix payé.</p>
+    ${bloc('Sur tes produits', o.filter((x) => x.portee === 'produit' && x.articleId))}
+    ${bloc('Sur le panier', o.filter((x) => x.portee === 'panier'))}
+    ${bloc('Pas dans ton catalogue', o.filter((x) => x.portee === 'produit' && !x.articleId))}
+    ${bloc('Non comptées (points par tranche de dollars d\'un produit)', o.filter((x) => x.portee === 'non_compte'))}
+    ${o.length ? '' : '<p>Aucune offre en cours. Touche « Lire mes offres » et choisis tes captures de l\'app du magasin.</p>'}`);
 }
 
 async function montrerCarte(c) {

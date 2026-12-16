@@ -169,7 +169,7 @@ export function textePointsOffre(p, { court = false } = {}) {
   if (!p) return '';
   const dollars = p.valeur != null ? ` (${p.valeur.toFixed(2).replace('.', ',')} $)` : '';
   const prog = !court && NOM_COURT[p.programme] ? ` ${NOM_COURT[p.programme]}` : '';
-  return `+ ${p.pts.toLocaleString('fr-CA')} pts${prog}${dollars}${p.minimum > 1 ? ` à l'achat de ${p.minimum}` : ''}`;
+  return `+ ${p.pts.toLocaleString('fr-CA')} pts${prog}${p.perso ? ' perso' : ''}${dollars}${p.minimum > 1 ? ` à l'achat de ${p.minimum}` : ''}`;
 }
 
 // =====================================================================

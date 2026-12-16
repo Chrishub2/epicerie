@@ -26,6 +26,7 @@ const COLLECTIONS = {
   controle: 'controles',   // v180 : contrôle hebdomadaire de 5 prix (exact ou différent)
   lecon: 'lecons',         // v159 : corrections de noms d'ingrédients, redonnées à l'IA des recettes
   recherche: 'recherches', // demandes de recherche chez les bannières (extension 1.13 : l'ordinateur y écrit les résultats)
+  offreperso: 'offresPerso', // v199 : offres de points lues sur des captures de l'app du magasin (privées au foyer)
 };
 const cleDe = (type, o) => (type === 'cp' ? o.code : o.id);
 // Réglages partagés du foyer (un seul objet)

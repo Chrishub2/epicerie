@@ -10,11 +10,13 @@ import { BANNIERES, BANNIERES_MAGASIN } from './demo-data.js';
 import { analyserFormat, formatLisible, prixComparable, surplusPlafond, besoinPour, coutOffreQuantite, classer } from './normalise.js';
 import { photoDe } from './visuels.js';
 import { textePointsOffre, coutNetArticle, avantagePct, compterPoints, reglerCompterPoints, pointsPourQuantite, pointsDuPlan, offresPanierActives } from './points.js';
+import { offresPanierPerso } from './offres-perso.js';
 
-/** Étape 4 : offres de panier en cours du foyer (e.offresPanier), structurées. */
+/** Étape 4 : offres de panier en cours du foyer (e.offresPanier + v199 : celles lues sur les captures), structurées. */
 export function offresPanierDuFoyer() {
   const e = S.get();
-  return offresPanierActives(e?.offresPanier, new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }));
+  const auj = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
+  return offresPanierActives([...(e?.offresPanier || []), ...offresPanierPerso(e?.offresPerso, auj)], auj);
 }
 
 let vue = 'tableau';      // 'tableau' | 'details' | 'online' | 'econo'

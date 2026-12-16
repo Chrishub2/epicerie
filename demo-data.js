@@ -146,6 +146,7 @@ export function etatDemo() {
     ],
     cartes: [],
     points: [],
+    offresPerso: [],   // v199 : offres de points lues sur des captures (étape 5)
     rabaisPerso: [
       { id: 'rp1', magasinId: 'm7', description: '10 % sur les premiers 150 $', pct: 10, plafond: 150, expiration: '', actif: true },
     ],
