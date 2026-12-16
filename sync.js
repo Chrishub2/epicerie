@@ -15,6 +15,7 @@ import { fetchPlafonne } from './plafond-trafic.js';
 import { versionActuelle } from './maj.js';
 import { envoyerParPaquets, lireParPaquets, filtreApres, clePrix, SOURCES_RAFRAICHIES, fusionner3 } from './envoi.js';
 import * as Commun from './commun.js';
+import { choisirAdhesion } from './foyer.js';
 
 // type d'objet en base → collection de l'état local
 const COLLECTIONS = {
@@ -126,9 +127,11 @@ async function demarrer() {
   if (canal) { sb.removeChannel(canal); canal = null; }
   foyer = null; membres = []; admin = false;
   if (!session) { signaler(); return; }
-  const { data: m } = await sb.from('membres').select('foyer_id, nom_affiche, foyers(id, nom, code_invitation)').eq('user_id', session.user.id).limit(1);
-  if (!m?.length) { signaler(); return; }
-  foyer = m[0].foyers;
+  const { data: adhesions } = await sb.from('membres').select('foyer_id, nom_affiche, foyers(id, nom, code_invitation, cree_le)').eq('user_id', session.user.id);
+  const choisie = choisirAdhesion(adhesions, meta.foyerId);   // v201 : foyer stable si le compte est dans deux foyers
+  if (!choisie) { signaler(); return; }
+  const m = [choisie];
+  foyer = choisie.foyers;
   if (meta.foyerId !== foyer.id) { meta = { foyerId: foyer.id, empreintes: {} }; ecrireMeta(); }
   await chargerMembres();
   S.maj((e) => { e.utilisateur = m[0].nom_affiche; e.demo = false; });
@@ -212,18 +215,18 @@ export async function creerFoyer(nomFoyer, prenom, garderDonnees) {
       e.fileAttente = [];
     });
   }
-  const { error } = await sb.rpc('creer_foyer', { p_nom: nomFoyer, p_nom_affiche: prenom });
+  const { data: nouveau, error } = await sb.rpc('creer_foyer', { p_nom: nomFoyer, p_nom_affiche: prenom });
   if (error) throw error;
-  meta = { empreintes: {} }; ecrireMeta();
+  meta = { foyerId: nouveau || undefined, empreintes: {} }; ecrireMeta();   // v201 : ce téléphone suit le foyer qu'il vient de créer
   await demarrer();
 }
 
 /** Joint un foyer existant : les données du foyer remplacent celles de ce téléphone. */
 export async function joindreFoyer(code, prenom) {
-  const { error } = await sb.rpc('joindre_foyer', { p_code: code, p_nom_affiche: prenom });
+  const { data: joint, error } = await sb.rpc('joindre_foyer', { p_code: code, p_nom_affiche: prenom });
   if (error) throw error;
   S.maj((e) => { for (const c of Object.values(COLLECTIONS)) e[c] = []; });
-  meta = { empreintes: {} }; ecrireMeta();
+  meta = { foyerId: joint || undefined, empreintes: {} }; ecrireMeta();   // v201 : ce téléphone suit le foyer qu'il vient de joindre
   await demarrer();
 }
 

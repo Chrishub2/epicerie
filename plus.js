@@ -13,6 +13,7 @@ import { ajouterTache } from './attente.js';
 import * as Sync from './sync.js';
 import * as P from './produits.js';
 import * as Commun from './commun.js';
+import { messageCompte } from './foyer.js';
 import { aPhotoPro, photoDe } from './visuels.js';
 import { texteRecherche, sansAccents as sansAccentsNom } from './noms.js';
 import { monterCirculaires } from './circulaires.js';
@@ -557,16 +558,17 @@ function vueFoyer(v) {
       <p class="doux" style="margin-top:8px">En créant un compte, tu acceptes que l'app garde tes données d'épicerie pour te fournir le service. <a href="confidentialite.html">Lire la page Confidentialité</a>. Inscription sur invitation seulement.</p>
       <p class="doux" style="margin-top:8px"><b>Première fois :</b> entre ton courriel, choisis un mot de passe, puis « Créer mon compte ». Clique le lien de confirmation reçu par courriel (il peut s'ouvrir dans Safari, c'est normal), puis reviens ici et touche « Me connecter ».</p></div>`;
   } else if (!st.foyer) {
-    html += `<div class="carte"><h2>Créer mon foyer</h2>
+    html += `<div class="carte"><h2>Joindre le foyer de ta famille</h2>
       <p class="doux">Connecté : ${esc(st.courriel)}</p>
-      <div class="champ"><label>Ton prénom (affiché à l'autre membre)</label><input id="fPrenom" value="${esc(e.utilisateur || '')}"></div>
+      <p class="doux">Demande le code du foyer à la personne qui t'a invité (elle le trouve dans Plus → Mon foyer). La liste du foyer remplace celle de ce téléphone.</p>
+      <div class="rang"><input id="fCodeFoyer" class="grandir" placeholder="Code du foyer" autocapitalize="none" autocomplete="off"><button class="btn" id="fJoindre">Joindre</button></div></div>
+      <div class="carte"><h2>Ou créer mon propre foyer</h2>
+      <p class="doux">Seulement si personne ne t'a donné de code.</p>
+      <div class="champ"><label>Ton prénom (affiché aux autres membres)</label><input id="fPrenom" value="${esc(e.utilisateur || '')}"></div>
       <div class="champ"><label>Nom du foyer</label><input id="fNomFoyer" value="Maison"></div>
       <label class="item" style="cursor:pointer"><input type="checkbox" id="fGarder" checked><div class="grandir"><div class="nom">Garder les données de ce téléphone</div>
         <div class="info">Décoche pour partir d'une liste vide, sans les données de démonstration (tes magasins et réglages sont gardés).</div></div></label>
-      <button class="btn" id="fCreer" style="width:100%;margin-top:8px">Créer mon foyer</button></div>
-      <div class="carte"><h2>Ou joindre un foyer</h2>
-      <p class="doux">L'autre membre trouve le code dans Plus → Mon foyer. Les données du foyer remplacent celles de ce téléphone.</p>
-      <div class="rang"><input id="fCodeFoyer" class="grandir" placeholder="Code d'invitation"><button class="btn" id="fJoindre">Joindre</button></div></div>
+      <button class="btn sec" id="fCreer" style="width:100%;margin-top:8px">Créer mon foyer</button></div>
       <button class="btn sec" id="fDeco" style="width:100%">Se déconnecter</button>`;
   } else {
     const derniere = st.dernier ? new Date(st.dernier).toLocaleString('fr-CA', { dateStyle: 'short', timeStyle: 'short' }) : 'jamais';
@@ -637,16 +639,7 @@ function vueFoyer(v) {
     Sync.etatSuppression().then(montrer).catch(() => { if (zoneSup.isConnected) zoneSup.innerHTML = '<p class="doux">Demande de suppression : indisponible hors ligne.</p>'; });
   }
   // Messages d'erreur de Supabase traduits
-  const erreur = (err) => {
-    const m = err?.message || String(err);
-    const fr = /Invalid login credentials/i.test(m) ? 'Courriel ou mot de passe incorrect'
-      : /Email not confirmed/i.test(m) ? 'Confirme d\'abord ton courriel : clique le lien reçu, puis reconnecte-toi'
-      : /already registered|already exists/i.test(m) ? 'Ce courriel a déjà un compte : touche « Me connecter »'
-      : /Password should be|weak/i.test(m) ? 'Mot de passe trop court ou trop simple (8 caractères ou plus)'
-      : /rate limit|too many/i.test(m) ? 'Trop de courriels envoyés : réessaie dans une heure'
-      : m;
-    toast(fr);
-  };
+  const erreur = (err) => toast(messageCompte(err));   // v201 : messages dans foyer.js (refus d'invitation traduit)
   const lireIdentifiants = () => {
     courrielEnCours = $('#fCourriel', v).value.trim();
     const mdp = $('#fMdp', v).value;
