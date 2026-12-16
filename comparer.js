@@ -276,9 +276,41 @@ export function optimiser(max, { forcees = [], ignorees = [], cleAutorisee, comp
         const surplus = sousTotalArret(ici) - ici.reduce((t, x) => t + x.choix.cout, 0);
         total += surplus; net += surplus;
       }
-      if (reste.some((c) => !utilises.has(c))) continue;
+      const exhaustif = opts.length <= 8 && ((offresPanier.length && compter) || opts.some((o) => Object.values(o.parCle).some((x) => x.offre?.persoPlafond)));
+      if (!exhaustif && reste.some((c) => !utilises.has(c))) continue;
+      // Les seuils de panier et le plafond rendent le meilleur choix par article non optimal.
+      // Sur une petite liste, vérifier toutes les affectations des arrêts retenus.
+      if (exhaustif) {
+        let optimal = null;
+        const explorer = (i, xs, somme, sommeNette) => {
+          if (i === opts.length) {
+            const util = new Set(xs.map((x) => x.choix.cle));
+            if (reste.some((c) => !util.has(c))) return;
+            const surplus = [...util].reduce((t, c) => {
+              const ici = xs.filter((x) => x.choix.cle === c);
+              return t + sousTotalArret(ici) - ici.reduce((u, x) => u + x.choix.cout, 0);
+            }, 0);
+            const paye = somme + surplus;
+            const bonus = compter ? pointsDuPlan({ affect: xs }, offresPanier).panier.reduce((t, p) => t + p.atteintes.reduce((u, a) => u + (a.valeur || 0), 0), 0) : 0;
+            const apres = sommeNette + surplus - bonus;
+            if (!optimal || (compter ? apres < optimal.net - 1e-9 : paye < optimal.total - 1e-9)) optimal = { total: paye, net: apres, affect: [...xs] };
+            return;
+          }
+          const o = opts[i], choix = combo.filter((c) => o.parCle[c]);
+          if (!choix.length) { explorer(i + 1, xs, somme, sommeNette); return; }
+          for (const c of choix) {
+            const x = o.parCle[c];
+            xs.push({ ...o, choix: { cle: c, ...x } });
+            explorer(i + 1, xs, somme + x.cout, sommeNette + x.net);
+            xs.pop();
+          }
+        };
+        explorer(0, [], 0, 0);
+        if (!optimal) continue;
+        total = optimal.total; net = optimal.net; affect.splice(0, affect.length, ...optimal.affect);
+      }
       // Étape 4 : offres de panier atteintes (une fois par bannière), seulement dans le coût après points
-      if (compter && offresPanier.length) net -= pointsDuPlan({ affect }, offresPanier).panier.reduce((t, p) => t + p.atteintes.reduce((u, a) => u + (a.valeur || 0), 0), 0);
+      if (!exhaustif && compter && offresPanier.length) net -= pointsDuPlan({ affect }, offresPanier).panier.reduce((t, p) => t + p.atteintes.reduce((u, a) => u + (a.valeur || 0), 0), 0);
       const score = compter ? net : total, scoreMeilleur = meilleur && (compter ? meilleur.net : meilleur.total);
       if (!meilleur || manquants < meilleur.manquants || (manquants === meilleur.manquants && score < scoreMeilleur - 1e-9)) {
         meilleur = { arrets: k, combo, total, net: Math.max(0, net), manquants, affect, compter };
