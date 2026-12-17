@@ -6,6 +6,13 @@
 // =====================================================================
 import { analyserFormat } from './normalise.js';
 
+/** Message sous le total : une borne supérieure, jamais une économie promise. */
+export function texteEcartPlan(r, nombreArticles) {
+  if (!r || nombreArticles <= 8 || r.manquants || r.ecartMax === 0) return '';
+  if (r.ecartMax == null || !Number.isFinite(r.ecartMax)) return 'Plan estimatif : écart impossible à estimer.';
+  return `Plan estimatif : une autre répartition pourrait économiser au plus ${r.ecartMax.toFixed(2).replace('.', ',')} $.`;
+}
+
 const jours = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
 const plusJours = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
