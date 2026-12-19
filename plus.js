@@ -16,7 +16,7 @@ import * as Commun from './commun.js';
 import { messageCompte, estModeMembre, ecrireModeMembre, filtrerMenuPlus, SECTIONS_MEMBRE } from './foyer.js';
 import { aPhotoPro, photoDe } from './visuels.js';
 import { texteRecherche, sansAccents as sansAccentsNom } from './noms.js';
-import { monterCirculaires } from './circulaires.js';
+import { monterCirculaires, cleMontage, aRemonter } from './circulaires.js';
 import { natureLigne, etatLigne, candidatsLignes, choixEvident, ressemblanceMutuelle, lignesIdentiques, listeDuRecu, articleListeDeLigne } from './lignes-recu.js';
 import { gtinVariantes, formatLisible } from './normalise.js';
 import { valeurPoints, echangeable, unite, programme as regleProgramme } from './fidelite.js';
@@ -71,15 +71,22 @@ const retour = () => `<button class="btn sec" id="retour" style="margin-bottom:1
 // --- Circulaires de la semaine (même écran que la console : circulaires.js) ---
 let circulairesMontees = null;
 function vueCirculaires(v) {
+  const st = Sync.etatSync();
+  const pret = Sync.estPret();
+  // v203 : l'app se redessine à chaque changement du store ou de la synchro ; l'écran déjà affiché reste en place
+  // (sinon il était détruit et rechargé du réseau à chaque fois : impossible de toucher une bannière).
+  const cle = cleMontage(pret, st.foyer?.id);
+  if (!aRemonter(circulairesMontees, cle, v)) return;
   circulairesMontees?.arreter();
   v.innerHTML = retour() + '<div id="zoneCirc"></div>';
   brancherRetour(v);
-  const st = Sync.etatSync();
-  circulairesMontees = monterCirculaires($('#zoneCirc', v), {
-    sb: Sync.estPret() ? Sync.client() : null, foyer: st.foyer?.id || null, articles: () => S.get().articles,
+  const zone = $('#zoneCirc', v);
+  const ecran = monterCirculaires(zone, {
+    sb: pret ? Sync.client() : null, foyer: st.foyer?.id || null, articles: () => S.get().articles,
     hote: 'app', source: 'telephone', message: toast,
     succursale: (b) => S.get().magasins.some((m) => m.banniere === b && m.actif !== false),
   });
+  circulairesMontees = { ...ecran, cle, zone };
 }
 // --- v159 : Ce que l'IA a appris (maquette apprentissage-recettes-v1, écran ②) ---
 function vueLecons(v) {

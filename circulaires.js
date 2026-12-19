@@ -50,6 +50,16 @@ export function nomBanniere(b) {
   return SOURCES_CIRC.find((s) => s.banniere === b)?.nom || b;
 }
 
+// v203 (Chris, 2026-12-19 : « l'application ne cesse de se rafraîchir ») : l'app se redessine à chaque changement
+// du store ou de la synchro (des centaines au démarrage, pendant la mise à jour des prix). L'écran Circulaires
+// reste donc monté tant qu'il est affiché pour le même compte et le même foyer ; il se rafraîchit seul (planifier).
+/** Clé d'un montage : change quand la connexion ou le foyer change. */
+export const cleMontage = (pret, foyerId) => `${pret ? 1 : 0}|${foyerId || ''}`;
+/** Faut-il (re)monter l'écran ? monte : { cle, zone } du dernier montage ; vue : l'élément où l'app dessine. */
+export function aRemonter(monte, cle, vue) {
+  return !(monte && monte.cle === cle && monte.zone?.isConnected && vue.contains(monte.zone));
+}
+
 /** Clé d'un lien appris : « banniere|nom_cle|article ». */
 export const cleLien = (l) => `${l.banniere}|${l.nom_cle}|${l.article_id}`;
 
