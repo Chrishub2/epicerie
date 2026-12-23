@@ -46,7 +46,7 @@ export function vuePlus(v) {
   const menu = [
     ['suivi', '📊', 'Suivi : économies, rabais et prix', 'Économies par mois, rabais de la semaine sur ta liste, rachats à prévoir, fraîcheur des prix, contrôle de 5 prix'],
     ['circulaires', '📰', 'Circulaires de la semaine', 'Charge tes captures par bannière, puis envoie : Claude les lit sur le PC quand tu le lui demandes'],
-    ['foyer', '👪', 'Mon foyer et partage', st.foyer ? `Partagé · ${st.membres.length} membre(s)` : st.connecte ? 'Connecté — crée ou joins ton foyer' : 'Connecte-toi pour partager la liste et activer l\'IA'],
+    ['foyer', '👪', 'Mon foyer et partage', st.foyer ? `Partagé · ${st.membres.length} membre(s)` : st.foyerEnLecture ? 'Connecté — lecture de ton foyer…' : st.foyerIllisible ? 'Connecté — ton foyer n\'a pas pu être lu pour l\'instant' : st.connecte ? 'Connecté — crée ou joins ton foyer' : 'Connecte-toi pour partager la liste et activer l\'IA'],
     ['releve', '🏷️', 'Relevé de prix en magasin', 'Photographie des étiquettes pour ton inventaire de prix, sans rien acheter'],
     ['recus', '🧾', 'Mes reçus', `${(e.recus || []).length} reçu(s) · prends-les en photo après l'épicerie`],
     ['cartes', '💳', 'Cartes fidélité & points', `${e.cartes.length} carte(s)`],
@@ -68,6 +68,14 @@ export function vuePlus(v) {
 
 const retour = () => `<button class="btn sec" id="retour" style="margin-bottom:10px">‹ Retour</button>`;
 
+// v204 — Connecté, mais la base n'a pas pu dire quel est le foyer (limite de téléchargement du jour, réseau).
+// Incident du 2026-12-19 : l'app disait « connecte-toi » ou « crée ton foyer », et 3 foyers vides ont été créés.
+function texteLectureArretee(st) {
+  return st.plafondAtteint
+    ? 'La limite de téléchargement du jour est atteinte sur cet appareil : l\'app ne peut plus lire la base avant demain. Ton foyer et tes données sont intacts.'
+    : 'Ton foyer n\'a pas pu être lu pour l\'instant (réseau ?). Ton foyer et tes données sont intacts : réessaie dans un moment.';
+}
+
 // --- Circulaires de la semaine (même écran que la console : circulaires.js) ---
 let circulairesMontees = null;
 function vueCirculaires(v) {
@@ -75,12 +83,20 @@ function vueCirculaires(v) {
   const pret = Sync.estPret();
   // v203 : l'app se redessine à chaque changement du store ou de la synchro ; l'écran déjà affiché reste en place
   // (sinon il était détruit et rechargé du réseau à chaque fois : impossible de toucher une bannière).
-  const cle = cleMontage(pret, st.foyer?.id);
+  // v204 : lectures refusées (limite du jour) ou foyer illisible → on le dit, au lieu de « Connecte-toi à ton foyer »
+  const arrete = st.connecte && (st.foyerIllisible || st.plafondAtteint);
+  const cle = cleMontage(pret, arrete ? 'lecture-arretee' : st.foyer?.id);
   if (!aRemonter(circulairesMontees, cle, v)) return;
   circulairesMontees?.arreter();
   v.innerHTML = retour() + '<div id="zoneCirc"></div>';
   brancherRetour(v);
   const zone = $('#zoneCirc', v);
+  if (arrete) {
+    zone.innerHTML = `<div class="carte"><h2>📰 Circulaires de la semaine</h2><p>⏸ ${esc(texteLectureArretee(st))}</p>
+      <p class="doux">Les circulaires ne peuvent pas être chargées d'ici là.</p></div>`;
+    circulairesMontees = { arreter() {}, cle, zone };
+    return;
+  }
   const ecran = monterCirculaires(zone, {
     sb: pret ? Sync.client() : null, foyer: st.foyer?.id || null, articles: () => S.get().articles,
     hote: 'app', source: 'telephone', message: toast,
@@ -565,6 +581,15 @@ function vueFoyer(v) {
       <div class="rang" style="margin-top:8px"><button class="btn sec grandir" id="fCreerCompte">Créer mon compte</button><button class="btn sec grandir" id="fOubli">Mot de passe oublié</button></div>
       <p class="doux" style="margin-top:8px">En créant un compte, tu acceptes que l'app garde tes données d'épicerie pour te fournir le service. <a href="confidentialite.html">Lire la page Confidentialité</a>. Inscription sur invitation seulement.</p>
       <p class="doux" style="margin-top:8px"><b>Première fois :</b> entre ton courriel, choisis un mot de passe, puis « Créer mon compte ». Clique le lien de confirmation reçu par courriel (il peut s'ouvrir dans Safari, c'est normal), puis reviens ici et touche « Me connecter ».</p></div>`;
+  } else if (!st.foyer && st.foyerEnLecture) {
+    html += `<div class="carte"><h2>Mon foyer</h2><p class="doux">Connecté : ${esc(st.courriel)}</p><p class="doux">Lecture de ton foyer…</p></div>`;
+  } else if (!st.foyer && st.foyerIllisible) {
+    // v204 : ni « Joindre » ni « Créer » tant que le foyer du compte n'a pas pu être lu
+    html += `<div class="carte"><h2>Mon foyer</h2>
+      <p class="doux">Connecté : ${esc(st.courriel)}</p>
+      <p>⏸ ${esc(texteLectureArretee(st))}</p>
+      <p class="doux">Rien à faire : ne crée pas de foyer et n'en joins pas un autre.</p></div>
+      <button class="btn sec" id="fDeco" style="width:100%">Se déconnecter</button>`;
   } else if (!st.foyer) {
     html += `<div class="carte"><h2>Joindre le foyer de ta famille</h2>
       <p class="doux">Connecté : ${esc(st.courriel)}</p>

@@ -11,11 +11,11 @@
 import * as S from './store.js';
 import { toast } from './ui.js';
 import { SUPABASE_URL, SUPABASE_CLE_PUBLIQUE, SUPABASE_JS } from './config.js';
-import { fetchPlafonne } from './plafond-trafic.js';
+import { fetchPlafonne, plafondAtteint } from './plafond-trafic.js';
 import { versionActuelle } from './maj.js';
 import { envoyerParPaquets, lireParPaquets, filtreApres, clePrix, SOURCES_RAFRAICHIES, fusionner3 } from './envoi.js';
 import * as Commun from './commun.js';
-import { choisirAdhesion, lireModeMembre, ecrireModeMembre, modeMembreParDefaut } from './foyer.js';
+import { foyerAuDemarrage, lireModeMembre, ecrireModeMembre, modeMembreParDefaut } from './foyer.js';
 
 // type d'objet en base → collection de l'état local
 const COLLECTIONS = {
@@ -90,7 +90,10 @@ function signaler() { ecouteurs.forEach((f) => f(etatSync())); }
 export function surChangement(fn) { ecouteurs.add(fn); return () => ecouteurs.delete(fn); }
 export function etatSync() {
   return { connecte: !!session, courriel: session?.user?.email || null, foyer, membres, dernier: meta.dernier || null, enLigne: navigator.onLine, recuperation,
-    refuses: meta.refuses || [], erreurEnvoi: meta.erreurEnvoi || null, admin };
+    refuses: meta.refuses || [], erreurEnvoi: meta.erreurEnvoi || null, admin,
+    // v204 : foyerIllisible = connecté, mais la base n'a pas pu dire quel est le foyer (ce n'est pas « aucun foyer »)
+    // foyerEnLecture = la question est posée à la base, la réponse n'est pas encore là (jusqu'à quelques secondes)
+    foyerIllisible, foyerEnLecture, plafondAtteint: plafondAtteint() };
 }
 export function finRecuperation() { recuperation = false; signaler(); }
 export function client() { return sb; }
@@ -125,16 +128,20 @@ export async function initialiser() {
 
 async function demarrer() {
   if (canal) { sb.removeChannel(canal); canal = null; }
-  foyer = null; membres = []; admin = false;
+  foyer = null; membres = []; admin = false; foyerIllisible = false;
   if (!session) { signaler(); return; }
-  const { data: adhesions } = await sb.from('membres').select('foyer_id, nom_affiche, foyers(id, nom, code_invitation, cree_le)').eq('user_id', session.user.id);
-  const choisie = choisirAdhesion(adhesions, meta.foyerId);   // v201 : foyer stable si le compte est dans deux foyers
-  if (!choisie) { signaler(); return; }
-  const m = [choisie];
-  foyer = choisie.foyers;
-  if (meta.foyerId !== foyer.id) { meta = { foyerId: foyer.id, empreintes: {} }; ecrireMeta(); }
+  foyerEnLecture = true; signaler();
+  const { data: adhesions, error: erreurAdhesions } = await sb.from('membres').select('foyer_id, nom_affiche, foyers(id, nom, code_invitation, cree_le)').eq('user_id', session.user.id);
+  // v201 : foyer stable si le compte est dans deux foyers. v204 : une lecture refusée (limite de téléchargement, réseau)
+  // n'est pas « aucun foyer » : on garde le foyer déjà connu de ce téléphone, sinon on dit qu'il est illisible.
+  const depart = foyerAuDemarrage({ adhesions, erreur: erreurAdhesions, foyerRetenu: meta.foyerId, foyerConnu: meta.foyerConnu });
+  foyerEnLecture = false;
+  if (depart.etat !== 'foyer') { foyerIllisible = depart.etat === 'illisible'; signaler(); return; }
+  foyer = depart.foyer;
+  if (meta.foyerId !== foyer.id) meta = { foyerId: foyer.id, empreintes: {} };
+  meta.foyerConnu = foyer; ecrireMeta();
   await chargerMembres();
-  S.maj((e) => { e.utilisateur = m[0].nom_affiche; e.demo = false; });
+  S.maj((e) => { if (depart.adhesion) e.utilisateur = depart.adhesion.nom_affiche; e.demo = false; });
   await tirer();
   await lireVersions();
   await pousser();
@@ -152,10 +159,12 @@ async function demarrer() {
   chargerCommun().then(proposerFiches).catch(() => {});
 }
 let abonne = false;
+let foyerIllisible = false, foyerEnLecture = false;
 
 async function chargerMembres() {
-  const { data } = await sb.from('membres').select('nom_affiche, user_id').eq('foyer_id', foyer.id);
-  membres = data || [];
+  const { data, error } = await sb.from('membres').select('nom_affiche, user_id').eq('foyer_id', foyer.id);
+  if (error || !data) return;   // v204 : lecture refusée → la liste déjà connue reste
+  membres = data;
   S.maj((e) => { e.membres = membres.map((x) => x.nom_affiche); });
 }
 
@@ -215,6 +224,11 @@ export const annulerSuppression = () => suppression('annuler_suppression');
 // ---------------------------------------------------------------------
 /** Crée le foyer. garderDonnees=false : on part d'un état vide (sans la démo). */
 export async function creerFoyer(nomFoyer, prenom, garderDonnees) {
+  // v204 — jamais de 2e foyer par erreur (3 foyers vides créés le 2026-12-19 pendant que les lectures étaient refusées) :
+  // on relit les adhésions ; lecture refusée ou foyer déjà là → on ne crée rien.
+  const { data: deja, error: illisible } = await sb.from('membres').select('foyer_id').eq('user_id', session.user.id).limit(1);
+  if (illisible || !deja) throw new Error('Impossible de vérifier ton foyer pour l\'instant : rien n\'a été créé. Réessaie plus tard.');
+  if (deja.length) { await demarrer(); throw new Error('Tu as déjà un foyer : rien n\'a été créé.'); }
   if (!garderDonnees) {
     S.maj((e) => {
       for (const c of ['articles', 'liste', 'prix', 'recettes', 'livres', 'cartes', 'points', 'photos', 'recus', 'releves', 'alertes']) e[c] = [];
@@ -230,6 +244,7 @@ export async function creerFoyer(nomFoyer, prenom, garderDonnees) {
 
 /** Joint un foyer existant : les données du foyer remplacent celles de ce téléphone. */
 export async function joindreFoyer(code, prenom) {
+  if (foyerIllisible || foyerEnLecture) throw new Error('Impossible de vérifier ton foyer pour l\'instant : rien n\'a été changé. Réessaie plus tard.');
   const { data: joint, error } = await sb.rpc('joindre_foyer', { p_code: code, p_nom_affiche: prenom });
   if (error) throw error;
   S.maj((e) => { for (const c of Object.values(COLLECTIONS)) e[c] = []; });

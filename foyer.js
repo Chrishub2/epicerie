@@ -19,6 +19,22 @@ export function choisirAdhesion(adhesions, foyerRetenu) {
   return [...valides].sort((a, b) => temps(a) - temps(b) || String(a.foyers.id).localeCompare(String(b.foyers.id)))[0];
 }
 
+/**
+ * v204 — Foyer à retenir au démarrage. La lecture des adhésions peut être refusée (limite de téléchargement du jour,
+ * réseau) : ce n'est PAS « aucun foyer ». Incident du 2026-12-19 : l'app proposait alors de créer un foyer.
+ * @param {{ adhesions: object[]|null, erreur: object|null, foyerRetenu?: string, foyerConnu?: object|null }} p
+ *   foyerRetenu : identifiant du foyer suivi par ce téléphone ; foyerConnu : sa dernière copie lue ({ id, nom, code_invitation }).
+ * @returns {{ etat: 'foyer'|'aucun'|'illisible', foyer?: object, adhesion?: object, deMemoire?: boolean }}
+ */
+export function foyerAuDemarrage({ adhesions, erreur, foyerRetenu, foyerConnu }) {
+  if (erreur || !Array.isArray(adhesions)) {
+    if (foyerConnu?.id && foyerConnu.id === foyerRetenu) return { etat: 'foyer', foyer: foyerConnu, deMemoire: true };
+    return { etat: 'illisible' };
+  }
+  const adhesion = choisirAdhesion(adhesions, foyerRetenu);
+  return adhesion ? { etat: 'foyer', foyer: adhesion.foyers, adhesion, deMemoire: false } : { etat: 'aucun' };
+}
+
 /** Message d'erreur de connexion ou d'inscription, en français simple. */
 export function messageCompte(err) {
   const m = err?.message || String(err ?? '');

@@ -25,6 +25,11 @@ export function totalDuJour(stockage = globalThis.localStorage, maintenant = new
   return lire(stockage, jourLocal(maintenant)).octets;
 }
 
+/** v204 — Vrai si les lectures sont refusées aujourd'hui sur cet appareil (l'app le dit au lieu de paraître déconnectée). */
+export function plafondAtteint(stockage = globalThis.localStorage, maintenant = new Date(), plafond = PLAFOND) {
+  return lire(stockage, jourLocal(maintenant)).octets >= plafond;
+}
+
 /**
  * fetch qui compte et plafonne, à donner à createClient(url, cle, { global: { fetch } }).
  * surPlafond() est appelé une fois par jour, au premier refus.
