@@ -10,7 +10,20 @@ import { analyserFormat } from './normalise.js';
 export function texteEcartPlan(r, nombreArticles) {
   if (!r || nombreArticles <= 8 || r.manquants || r.ecartMax === 0) return '';
   if (r.ecartMax == null || !Number.isFinite(r.ecartMax)) return 'Plan estimatif : écart impossible à estimer.';
-  return `Plan estimatif : une autre répartition pourrait économiser au plus ${r.ecartMax.toFixed(2).replace('.', ',')} $.`;
+  return `Plan estimatif : une autre répartition pourrait économiser au plus ${r.ecartMax.toFixed(2).replace('.', ',')} $${r.compter ? ' après points' : ''}.`;
+}
+
+/**
+ * v205 — Plan avec MOINS de magasins qui revient moins cher que `r` (possible avec les points : un seuil de panier atteint
+ * à 2 magasins ne l'est plus à 3). Même coût que l'optimiseur : après points si `r.compter`, sinon payé ; seulement à
+ * nombre égal d'articles manquants. → { arrets, ecart (en dollars) } du moins cher, ou null.
+ */
+export function planMoinsCher(resultats, r) {
+  if (!r) return null;
+  const cout = (x) => (r.compter ? x.net : x.total);
+  const mieux = (resultats || []).filter((x) => x.arrets < r.arrets && x.manquants === r.manquants && cout(x) < cout(r) - 0.005)
+    .sort((a, b) => cout(a) - cout(b))[0];
+  return mieux ? { arrets: mieux.arrets, ecart: Math.round((cout(r) - cout(mieux)) * 100) / 100 } : null;
 }
 
 const jours = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
