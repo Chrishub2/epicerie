@@ -9,7 +9,7 @@ import { $, $$, esc, argent, texteOffre, offresArticle, libelleUnitaire, libelle
 import { BANNIERES, BANNIERES_MAGASIN } from './demo-data.js';
 import { analyserFormat, formatLisible, prixComparable, surplusPlafond, besoinPour, coutOffreQuantite, classer } from './normalise.js';
 import { photoDe } from './visuels.js';
-import { textePointsOffre, coutNetArticle, avantagePct, compterPoints, reglerCompterPoints, pointsPourQuantite, pointsDuPlan, offresPanierActives } from './points.js';
+import { textePointsOffre, coutNetArticle, avantagePct, compterPoints, reglerCompterPoints, pointsPourQuantite, pointsDuPlan, offresPanierActives, bonusPanier } from './points.js';
 import { offresPanierPerso } from './offres-perso.js';
 
 /** Étape 4 : offres de panier en cours du foyer (e.offresPanier + v199 : celles lues sur les captures), structurées. */
@@ -246,6 +246,34 @@ function combinaisons(cles, k, debut = 0, acc = [], out = []) {
   return out;
 }
 
+/** Plancher optimiste du coût : toute répartition admissible coûte au moins cette somme.
+ * Le plafond personnel ne peut que remonter le prix déjà réduit de chaque article.
+ * Les points de panier sont soustraits au maximum théorique, même si les arrêts
+ * nécessaires ne peuvent pas tous être visités : la borne reste prudente.
+ */
+function borneEcart(opts, r, offresPanier) {
+  if (r.manquants || opts.some((o) => !Object.keys(o.parCle).length)) return null;
+  let plancher = 0;
+  for (const o of opts) {
+    const choix = Object.values(o.parCle);
+    if (!choix.length) return null;
+    if (r.compter && choix.some((x) => x.offre?.pointsBonis?.pts > 0 && x.offre.pointsBonis.valeur == null)) return null;
+    plancher += Math.min(...choix.map((x) => r.compter ? x.net : x.cout));
+  }
+  if (r.compter) for (const offre of offresPanier) {
+    if (!['fixe', 'par_dollar'].includes(offre.type)) return null;
+    const maximum = opts.reduce((t, o) => {
+      const prix = Object.values(o.parCle).filter((x) => x.offre?.banniere === offre.banniere).map((x) => x.cout);
+      return t + (prix.length ? Math.max(...prix) : 0);
+    }, 0);
+    const bonus = bonusPanier(maximum, [offre], { maxManque: 0 }).atteintes;
+    if (bonus.some((x) => x.valeur == null)) return null;
+    plancher -= bonus.reduce((t, x) => t + x.valeur, 0);
+  }
+  const prixPlan = r.compter ? r.net : r.total;
+  return Math.max(0, Math.ceil((prixPlan - Math.max(0, plancher)) * 100) / 100);
+}
+
 /**
  * Meilleure combinaison de magasins pour chaque nombre d'arrêts jusqu'à max.
  * forcees : arrêts obligatoires ; ignorees : arrêts exclus de ce calcul.
@@ -316,7 +344,10 @@ export function optimiser(max, { forcees = [], ignorees = [], cleAutorisee, comp
         meilleur = { arrets: k, combo, total, net: Math.max(0, net), manquants, affect, compter };
       }
     }
-    if (meilleur) resultats.push(meilleur);
+    if (meilleur) {
+      meilleur.ecartMax = opts.length <= 8 ? 0 : borneEcart(opts, meilleur, offresPanier);
+      resultats.push(meilleur);
+    }
   }
   return { resultats, sansPrix, nb: opts.length, cles };
 }

@@ -21,7 +21,7 @@ import { REMPLACEMENTS, REMPLACEMENT_DEFAUT, remplacementDe, definirRemplacement
 import { vuePlus, afficherPhoto, allerASection, nouveauRecu, ouvrirReleve, ouvrirDetailRecu } from './plus.js';
 import { estModeMembre, ONGLETS_CACHES_MEMBRE } from './foyer.js';
 import { vueComparaison, tableauOffres, nomCle, coutPour, cleOffre, optimiser, besoinDe, offresPanierDuFoyer } from './comparer.js';
-import { resumePlan, aRacheter, nombreEmballages } from './plan.js';
+import { resumePlan, aRacheter, nombreEmballages, texteEcartPlan } from './plan.js';
 import { lignesAchat, derniereVisite, bilanVisite, economiesMois } from './bilan.js';
 import { rabaisAVenir, texteRepere } from './cycles.js';
 import { textePointsOffre, compterPoints, pointsPourQuantite, pointsDuPlan } from './points.js';
@@ -1149,9 +1149,10 @@ function htmlPlan(cols, rangees) {
       return t + (c || 0);
     }, 0);
     const listeNoms = (as) => (as.length ? esc(as.slice(0, 3).map((a) => a.nom).join(', ')) + (as.length > 3 ? ` et ${as.length - 3} autre${as.length > 4 ? 's' : ''}` : '') : '');
-    h += `<div class="plan-tete"><span class="doux">Ton plan le moins cher${r?.compter ? ' après points' : ''}</span><button type="button" class="plan-replier" id="planReplier" aria-label="Réduire la carte">▴</button></div>
+    h += `<div class="plan-tete"><span class="doux">Ton plan ${texteEcartPlan(r, opt.nb) ? 'estimatif' : 'le moins cher'}${r?.compter ? ' après points' : ''}</span><button type="button" class="plan-replier" id="planReplier" aria-label="Réduire la carte">▴</button></div>
       <div class="plan-choix">${choix}</div>
       <div class="plan-total">${argent(plan.total)}</div>
+      ${texteEcartPlan(r, opt.nb) ? `<div class="doux plan-wa">${esc(texteEcartPlan(r, opt.nb))}<br><small>Calculé avec les prix et offres connus, avant taxes; ce n'est pas une économie promise.</small></div>` : ''}
       <div class="doux">${plan.avecPrix} article${plan.avecPrix > 1 ? 's' : ''} sur ${plan.nbLignes} dans ce${nArrets > 1 ? 's' : ''} magasin${nArrets > 1 ? 's' : ''} · avant taxes</div>
       ${plan.magasins.map((m) => `<div class="plan-l"><span>${logo(m.cle)} <span class="doux">${m.n} article${m.n > 1 ? 's' : ''}</span></span><b>${argent(m.total)}</b></div>`).join('')}
       ${listeNoms(ailleurs) ? `<div class="plan-l plan-wa"><span>${nArrets === 1 && plan.magasins[0] ? `Pas chez ${esc(nomBanniere(plan.magasins[0].cle))}` : "Pas dans ces magasins"} : ${listeNoms(ailleurs)}</span>${coutAilleurs > 0 ? `<span>≈ ${argent(coutAilleurs)} ailleurs</span>` : ''}</div>` : ''}
