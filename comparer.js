@@ -246,32 +246,43 @@ function combinaisons(cles, k, debut = 0, acc = [], out = []) {
   return out;
 }
 
-/** Plancher optimiste du coût : toute répartition admissible coûte au moins cette somme.
- * Le plafond personnel ne peut que remonter le prix déjà réduit de chaque article.
- * Les points de panier sont soustraits au maximum théorique, même si les arrêts
- * nécessaires ne peuvent pas tous être visités : la borne reste prudente.
+/**
+ * Borne « ecartMax » des grandes listes (plus de 8 lignes, sans calcul exhaustif) : ce qu'une autre répartition dans le
+ * MÊME nombre de magasins au plus pourrait encore économiser. Pour chaque combinaison de magasins essayée, aucune
+ * répartition ne coûte moins que le meilleur prix de chaque article dans ces magasins, moins le plus gros boni de panier
+ * possible (le plafond du rabais perso ne fait que remonter un prix déjà réduit). Le plancher retenu est le plus bas de
+ * ces combinaisons : la borne reste prudente, jamais sous le vrai écart. Les articles sans aucun prix ne comptent pas.
  */
-function borneEcart(opts, r, offresPanier) {
-  if (r.manquants || opts.some((o) => !Object.keys(o.parCle).length)) return null;
-  let plancher = 0;
-  for (const o of opts) {
-    const choix = Object.values(o.parCle);
-    if (!choix.length) return null;
-    if (r.compter && choix.some((x) => x.offre?.pointsBonis?.pts > 0 && x.offre.pointsBonis.valeur == null)) return null;
-    plancher += Math.min(...choix.map((x) => r.compter ? x.net : x.cout));
-  }
-  if (r.compter) for (const offre of offresPanier) {
-    if (!['fixe', 'par_dollar'].includes(offre.type)) return null;
+
+/** Points dont la valeur en dollars est inconnue : aucune borne chiffrée (jamais de montant inventé). */
+function valeurInconnue(opts, offresPanier) {
+  return offresPanier.some((o) => !['fixe', 'par_dollar'].includes(o.type))
+    || opts.some((o) => Object.values(o.parCle).some((x) => x.offre?.pointsBonis?.pts > 0 && x.offre.pointsBonis.valeur == null));
+}
+
+/**
+ * Le plus gros boni de panier (en dollars) qu'une répartition entre les magasins de `combo` peut donner : chaque offre est
+ * évaluée sur le plus gros sous-total possible à sa bannière. null si la valeur d'un boni atteignable est inconnue.
+ */
+function boniPanierMax(opts, combo, offresPanier) {
+  let boni = 0;
+  for (const offre of offresPanier) {
     const maximum = opts.reduce((t, o) => {
-      const prix = Object.values(o.parCle).filter((x) => x.offre?.banniere === offre.banniere).map((x) => x.cout);
+      const prix = combo.filter((c) => o.parCle[c] && (o.parCle[c].offre?.banniere || c) === offre.banniere).map((c) => o.parCle[c].cout);
       return t + (prix.length ? Math.max(...prix) : 0);
     }, 0);
-    const bonus = bonusPanier(maximum, [offre], { maxManque: 0 }).atteintes;
-    if (bonus.some((x) => x.valeur == null)) return null;
-    plancher -= bonus.reduce((t, x) => t + x.valeur, 0);
+    const atteintes = bonusPanier(maximum, [offre], { maxManque: 0 }).atteintes;
+    if (atteintes.some((x) => x.valeur == null)) return null;
+    boni += atteintes.reduce((t, x) => t + x.valeur, 0);
   }
+  return boni;
+}
+
+/** Écart au plancher, arrondi au cent supérieur (1e-9 : pas de « 0,01 $ » né d'une erreur d'arrondi). null si inconnu. */
+function borneEcart(r, plancher) {
+  if (r.manquants || plancher == null || !Number.isFinite(plancher)) return null;
   const prixPlan = r.compter ? r.net : r.total;
-  return Math.max(0, Math.ceil((prixPlan - Math.max(0, plancher)) * 100) / 100);
+  return Math.max(0, Math.ceil((prixPlan - Math.max(0, plancher) - 1e-9) * 100) / 100);
 }
 
 /**
@@ -285,8 +296,11 @@ export function optimiser(max, { forcees = [], ignorees = [], cleAutorisee, comp
   const libres = cles.filter((k) => !forcesValides.includes(k));
   const sansPrix = opts.filter((o) => !Object.keys(o.parCle).length);
   const resultats = [];
+  // Au-delà de 8 lignes, pas de calcul exhaustif : chaque plan reçoit une borne (ecartMax), voir borneEcart.
+  const grande = opts.length > 8;
+  const inconnue = grande && compter && valeurInconnue(opts, offresPanier);
   for (let k = Math.max(1, forcesValides.length); k <= Math.min(max, libres.length + forcesValides.length); k++) {
-    let meilleur = null;
+    let meilleur = null, plancher = inconnue ? null : Infinity;
     for (const reste of combinaisons(libres, k - forcesValides.length)) {
       const combo = [...forcesValides, ...reste];
       let total = 0, net = 0, manquants = 0; const affect = [];
@@ -295,6 +309,12 @@ export function optimiser(max, { forcees = [], ignorees = [], cleAutorisee, comp
         let best = null;
         for (const c of combo) if (o.parCle[c] && (!best || o.parCle[c].net < best.net - 1e-9 || (Math.abs(o.parCle[c].net - best.net) < 1e-9 && o.parCle[c].cout < best.cout))) best = { cle: c, ...o.parCle[c] };
         if (best) { total += best.cout; net += best.net; affect.push({ ...o, choix: best }); } else manquants++;
+      }
+      // Plancher de cette combinaison, avant plafond et boni : toute combinaison qui couvre la liste compte, même celle
+      // dont un magasin reste inutilisé ici (une autre répartition pourrait s'en servir).
+      if (grande && !manquants && plancher != null) {
+        const boni = compter ? boniPanierMax(opts, combo, offresPanier) : 0;
+        plancher = boni == null ? null : Math.min(plancher, (compter ? net : total) - boni);
       }
       // Un arrêt choisi librement mais inutile ne compte pas (un arrêt forcé, lui, est gardé).
       const utilises = new Set(affect.map((x) => x.choix.cle));
@@ -345,7 +365,7 @@ export function optimiser(max, { forcees = [], ignorees = [], cleAutorisee, comp
       }
     }
     if (meilleur) {
-      meilleur.ecartMax = opts.length <= 8 ? 0 : borneEcart(opts, meilleur, offresPanier);
+      meilleur.ecartMax = grande ? borneEcart(meilleur, plancher) : 0;
       resultats.push(meilleur);
     }
   }
