@@ -17,6 +17,7 @@ import { analyserIngredient } from './ingredients.js';
 import { memeNom, pertinenceNoms, pertinenceNomsApprox, marquesArticle } from './noms.js';
 import { pertinenceApprox, poidsHabitude } from './recherche-floue.js';
 import { calendrierHtml } from './calendrier.js';
+import { decrireRefus, texteBandeauRefus } from './refus.js';
 import { REMPLACEMENTS, REMPLACEMENT_DEFAUT, remplacementDe, definirRemplacement, meilleursChoix, estPrefere, estRefusee, definirPrefere, definirRefusee, DICO_ATTRIBUTS, attributDe, caracteristiques, definirCaracteristique, retirerCaracteristique } from './choix.js';
 import { vuePlus, afficherPhoto, allerASection, nouveauRecu, ouvrirReleve, ouvrirDetailRecu } from './plus.js';
 import { estModeMembre, ONGLETS_CACHES_MEMBRE } from './foyer.js';
@@ -58,6 +59,15 @@ await S.demarrer();   // v133 : données dans IndexedDB (déménagées de localS
  * Bandeau d'état sous l'en-tête : seulement quand quelque chose cloche (envoi refusé, hors ligne).
  * Plus de nom ni de note « données gardées sur ce téléphone » (demande de Chris, 2026-11-18).
  */
+/** v208 : ce que la base a refusé, et pourquoi ; une fiche s'ouvre pour être corrigée. */
+export function ouvrirRefus(refus) {
+  ouvrirModale('Pas enregistré dans la base', `
+    <p class="doux" style="margin:0 0 10px">Le reste est synchronisé. Ces changements restent sur ce téléphone ; ils seront renvoyés dès que tu les auras corrigés.</p>
+    ${refus.map((r) => `<div class="carte" style="margin:6px 0;background:var(--gris-fond)"><b>${esc(r.titre)}</b>
+      <div style="margin:4px 0 6px">${esc(r.raison)}</div>
+      ${r.fiche ? `<button class="btn sec" data-refus-fiche="${esc(r.fiche)}">Ouvrir la fiche</button>` : ''}</div>`).join('')}`,
+  (c) => { $$('[data-refus-fiche]', c).forEach((b) => { b.onclick = () => ficheArticle(b.dataset.refusFiche); }); });
+}
 function majEntete() {
   const st = Sync.etatSync();
   const b = $('#bandeauDemo');
@@ -66,12 +76,11 @@ function majEntete() {
   b.classList.remove('cache');
   if (st.foyer && st.enLigne && (st.refuses.length || st.erreurEnvoi)) {
     // Ne jamais afficher « synchronisé » quand un envoi échoue (incident du 2026-11-16)
+    const refus = decrireRefus(st.refuses, S.get().articles);
     b.textContent = st.refuses.length
-      ? `⚠ ${st.refuses.length} élément(s) refusé(s) par la base · le reste est synchronisé · touche pour le détail`
+      ? texteBandeauRefus(refus)
       : '⚠ Envoi en attente : la base n\'a pas répondu · nouvel essai au prochain changement · touche pour le détail';
-    b.onclick = () => toast(st.refuses.length
-      ? st.refuses.slice(0, 3).map((r) => `${r.k} : ${r.erreur}`).join(' · ')
-      : `Dernière erreur : ${st.erreurEnvoi}`);
+    b.onclick = () => (st.refuses.length ? ouvrirRefus(refus) : toast(`Dernière erreur : ${st.erreurEnvoi}`));
   } else if (st.foyer && !st.enLigne) {
     b.textContent = '📵 Hors ligne : tes changements seront envoyés au retour du réseau';
   } else {

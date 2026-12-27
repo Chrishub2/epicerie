@@ -309,6 +309,7 @@ export async function pousser() {
     // version (ecrire_objet). Si l'autre téléphone l'a changé entre-temps : conflit → on relit, on fusionne, on renverra.
     // Avant : l'envoi remplaçait l'objet entier et effaçait un changement que ce téléphone n'avait pas encore reçu.
     const versionnees = lignes.filter((l) => !l.supprime && TYPES_FUSION.has(l.type) && meta.versions?.[l._k] != null);
+    refusVersion.length = 0;
     for (const l of versionnees) await ecrireVersionnee(l);
     lignes.splice(0, lignes.length, ...lignes.filter((l) => !versionnees.includes(l)));
     // Un élément refusé par la base ne doit JAMAIS bloquer les autres (incident du 2026-11-16 :
@@ -346,7 +347,8 @@ export async function pousser() {
         versions.forEach((v) => { meta.empreintes[`prix:${v.id}`] = empreinte(JSON.stringify(v.data)); });
       }
     }
-    meta.refuses = refuses.filter((r) => !aRetablir.includes(r));
+    // v208 : un changement de fiche refusé par la base (doublon) est montré lui aussi, avec sa raison ; il est renvoyé à chaque envoi
+    meta.refuses = [...refusVersion, ...refuses.filter((r) => !aRetablir.includes(r))];
     await envoyerPhotos();
     meta.erreurEnvoi = null;
     meta.dernier = new Date().toISOString(); ecrireMeta(); signaler();
@@ -356,12 +358,17 @@ export async function pousser() {
   } finally { enEnvoi = false; }
 }
 
+const refusVersion = [];   // refus des écritures versionnées de l'envoi en cours (v208)
 /** Écriture avec contrôle de version ; conflit (40001) → version de la base relue et fusionnée (appliquer). */
 async function ecrireVersionnee(l) {
   const { data: v, error } = await sb.rpc('ecrire_objet', { p_foyer: foyer.id, p_type: l.type, p_id: l.id, p_data: l.data,
     p_version: meta.versions[l._k], p_supprime: false, p_source: 'telephone' });
   if (!error) { retenirVersion(l._k, v); meta.empreintes[l._k] = l._emp; retenirBase(l._k, l.type, l.data); ecrireMeta(); return; }
-  if (error.code !== '40001') { console.warn('Synchronisation : écriture refusée', l._k, error.message); return; }
+  if (error.code !== '40001') {
+    console.warn('Synchronisation : écriture refusée', l._k, error.message);
+    if (error.code) refusVersion.push({ k: l._k, erreur: error.message, quand: new Date().toISOString() });   // refus de la base, pas une panne de réseau
+    return;
+  }
   const { data: rows } = await sb.from('objets').select('type,id,data,supprime,maj,version').eq('foyer_id', foyer.id)
     .eq('type', l.type).eq('id', l.id).limit(1);
   if (rows?.length) appliquer(rows);   // la modification locale en attente est fusionnée, puis renvoyée avec la nouvelle version
