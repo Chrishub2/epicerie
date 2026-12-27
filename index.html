@@ -928,6 +928,21 @@ p.net-pts { border: 0; font-weight: 400; color: var(--doux); font-size: 12px; }
 .preuve-rabais a { color: var(--accent); font-weight: 600; text-decoration: underline; }
 .ep-promo { color: var(--vert); font-weight: 600; }
 .ep-alerte { color: var(--ambre); font-weight: 600; }
+/* Produits préférés ♥ et « ne plus proposer » (maquette preferes-v1) */
+.pf { display: grid; gap: 6px; }
+.pf-rang { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--gris-fond); border-left: 4px solid var(--ligne); }
+.pf-rang.pf-coeur { border-left-color: var(--rouge); }
+.pf-rang.pf-refus { grid-template-columns: minmax(0, 1fr) auto; background: transparent; border: 1px dashed var(--ligne); border-left: 4px solid var(--ligne); }
+.pf-prix { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pf-prix small { display: block; font-weight: 400; }
+.pf-lien { display: inline-block; font-size: 12px; color: var(--doux); padding: 8px 4px 2px 0; }
+.pf-lien.pf-vert { color: var(--vert); padding: 8px 0; }
+.pf-btn[aria-pressed="true"], .btn.pf-coeur { background: var(--rouge-fond); border-color: var(--rouge); color: var(--rouge); }
+.btn.pf-non { background: var(--ambre-fond); border-color: var(--ambre); color: var(--ambre); }
+.pf-titre { margin: 10px 2px 4px; font-size: 12px; }
+.pf-deux { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.pf-grand { min-height: 44px; }
+.pf-c { color: var(--rouge); }
 .item.coche .ep-pp { text-decoration: line-through; color: var(--doux); }
 .tableau-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--ligne); border-radius: 12px;
   background: var(--carte); margin-bottom: 6px; }

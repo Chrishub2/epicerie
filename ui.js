@@ -6,6 +6,7 @@ import { prixEnVigueur, etatPrix, agePrix, prixDuJour } from './rabais.js';
 import { jourQuebec } from './couverture-circulaires.js';
 import { trouveParNomOuMarque, estNomBio } from './noms.js';
 import { enfantsGenerique } from './arbre-recherche.js';
+import { appliquerPreferes, estPrefere, estRefusee } from './choix.js';
 import { familleDe } from './visuels.js';
 import { pointsOffre } from './points.js';
 import { pointsPersoArticle, meilleursPoints } from './offres-perso.js';
@@ -272,11 +273,14 @@ export function offresArticle(article, { avecAnciens = false } = {}) {
     const lignesGen = enfants.flatMap((x) => offresArticle(x).map(nommer(x)));
     // v140 : plus ses propres prix (son nom cherché chez les bannières : le moins cher de chacune, toutes sortes)
     const propres = offresArticle({ ...article, estGenerique: false }).map((l) => ({ ...l, produitOffre: l.produitOffre || l.nomProduit || '' }));
-    const classees = classerLignes([...lignesGen, ...propres]);
+    // Chemin B, morceau 3 (maquette preferes-v1) : sans sorte précisée, les fiches refusées sortent et un préféré ♥ passe devant dans sa bannière
+    const marques = article.sorte ? null : { preferes: new Set(enfants.filter(estPrefere).map((x) => x.id)), refusees: new Set(enfants.filter(estRefusee).map((x) => x.id)),
+      nomDe: (id) => { const x = enfants.find((y) => y.id === id); return x ? x.sorte || [x.marque, x.nom].filter(Boolean).join(' ') : ''; } };
+    const classees = classerLignes(marques ? appliquerPreferes([...lignesGen, ...propres], marques) : [...lignesGen, ...propres]);
     if (!avecAnciens) return classees;
     const extras = [...enfants.flatMap((x) => offresArticle(x, { avecAnciens: true }).filter((l) => l.etat !== 'courant').map(nommer(x))),
       ...offresArticle({ ...article, estGenerique: false }, { avecAnciens: true }).filter((l) => l.etat !== 'courant')];
-    return [...classees, ...extras];
+    return [...classees, ...extras.filter((l) => !marques?.refusees.has(l.articleEnfant))];
   }
   const lignes = [];
   // Toutes les marques/formats du produit sont comparées au kg / L ; une variante retirée ne compte plus

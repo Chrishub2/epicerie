@@ -17,7 +17,7 @@ import { analyserIngredient } from './ingredients.js';
 import { memeNom, pertinenceNoms, pertinenceNomsApprox, marquesArticle } from './noms.js';
 import { pertinenceApprox, poidsHabitude } from './recherche-floue.js';
 import { calendrierHtml } from './calendrier.js';
-import { REMPLACEMENTS, REMPLACEMENT_DEFAUT, remplacementDe, definirRemplacement, meilleursChoix, DICO_ATTRIBUTS, attributDe, caracteristiques, definirCaracteristique, retirerCaracteristique } from './choix.js';
+import { REMPLACEMENTS, REMPLACEMENT_DEFAUT, remplacementDe, definirRemplacement, meilleursChoix, estPrefere, estRefusee, definirPrefere, definirRefusee, DICO_ATTRIBUTS, attributDe, caracteristiques, definirCaracteristique, retirerCaracteristique } from './choix.js';
 import { vuePlus, afficherPhoto, allerASection, nouveauRecu, ouvrirReleve, ouvrirDetailRecu } from './plus.js';
 import { estModeMembre, ONGLETS_CACHES_MEMBRE } from './foyer.js';
 import { vueComparaison, tableauOffres, nomCle, coutPour, cleOffre, optimiser, besoinDe, offresPanierDuFoyer } from './comparer.js';
@@ -670,8 +670,9 @@ function htmlItem(l, a) {
   const memeFormat = (() => { const x = analyserFormat(emb?.format), y = analyserFormat(a.format); return !!(x && y && x.base === y.base && Math.abs(x.total - y.total) < 1e-9); })();
   const embTexte = emb && (emb.n !== (l.quantite || 1) || (fmtVoulu && !memeFormat))
     ? `${emb.n} × ${formatLisible(emb.format) || emb.format}` : '';
-  if (m?.produitOffre || embTexte) notes.push(`<span>Prendre : <b>${esc([embTexte, m?.produitOffre].filter(Boolean).join(' · '))}</b>${
+  if (m?.produitOffre || embTexte) notes.push(`<span>Prendre : ${m?.prefere ? '<span class="pf-c" aria-label="préféré">♥</span> ' : ''}<b>${esc([embTexte, m?.produitOffre].filter(Boolean).join(' · '))}</b>${
     embTexte && fmtVoulu ? ` <span class="doux">(tu veux ${l.quantite > 1 ? `${l.quantite} × ` : ''}${esc(fmtVoulu)})</span>` : ''}</span>`);
+  if (m?.moinsCher?.nom) notes.push(`<span class="ep-alerte">Moins cher : ${esc(m.moinsCher.nom)}, −${esc(libelleUnitaire(m.moinsCher.ecart, m.moinsCher.uniteRef).split(' · ')[0])}</span>`);
   if (m?.perso) notes.push(`<span class="ep-promo">${esc(m.rabaisTexte || 'rabais perso')}</span>`);
   const max = m ? maxParClient(m) : null;
   if (max) notes.push(`<span class="ep-alerte">${max} max par client</span>`);
@@ -2423,6 +2424,39 @@ function brancherVariantes(c, a, rouvrir) {
   });
 }
 
+// --- Chemin B, morceau 3 : produits préférés ♥ et « ne plus proposer » (maquette preferes-v1) ---
+function htmlPreferes(a, e) {
+  if (a.estGenerique) {
+    if (a.sorte) return '';
+    const enfants = enfantsGenerique(a, e.articles, familleDe);
+    if (!enfants.length) return '';
+    const nom = (x) => esc([x.marque, x.nom].filter(Boolean).join(' '));
+    const prix = (x) => { const o = offresArticle(x).find((y) => y.pu != null && !y.perso);
+      return o ? `<div class="pf-prix">${esc(libelleUnitaire(o.pu, o.uniteRef).split(' · ')[0])}<small>${logo(o.banniere)}</small></div>` : '<div class="pf-prix doux">Prix inconnu</div>'; };
+    const ok = enfants.filter((x) => !estRefusee(x)), non = enfants.filter(estRefusee);
+    return `<h3>Les produits de cette famille</h3>
+      <div class="pf">${ok.map((x) => { const c = estPrefere(x); return `<div class="pf-rang${c ? ' pf-coeur' : ''}">
+        <div><b>${nom(x)}</b>${x.sorte || x.format ? `<div class="doux">${esc([x.sorte, formatLisible(x.format)].filter(Boolean).join(' · '))}</div>` : ''}
+          <a href="#" class="pf-lien" data-pf-refus="${esc(x.id)}">Ne plus proposer</a></div>
+        ${prix(x)}
+        <button class="icone pf-btn" data-pf-coeur="${esc(x.id)}" aria-pressed="${c}" aria-label="${c ? 'Retirer de mes préférés' : 'Ajouter à mes préférés'} : ${nom(x)}${x.sorte ? ` ${esc(x.sorte)}` : ''}">${c ? '♥' : '♡'}</button></div>`; }).join('')}</div>
+      ${non.length ? `<div class="pf-titre doux">Ceux que tu ne veux pas</div><div class="pf">${non.map((x) => `<div class="pf-rang pf-refus">
+        <div class="doux">${nom(x)}${x.sorte ? ` · ${esc(x.sorte)}` : ''}</div><a href="#" class="pf-lien pf-vert" data-pf-refus="${esc(x.id)}">Proposer de nouveau</a></div>`).join('')}</div>` : ''}`;
+  }
+  if (!familleDe(a)?.g) return '';
+  const c = estPrefere(a), r = estRefusee(a);
+  return `<div class="pf-deux"><button class="btn sec pf-grand${c ? ' pf-coeur' : ''}" data-pf-coeur="${esc(a.id)}" aria-pressed="${c}" ${r ? 'disabled' : ''}>${c ? '♥ Dans mes préférés' : '♡ Ajouter à mes préférés'}</button>
+    <button class="btn sec pf-grand${r ? ' pf-non' : ''}" data-pf-refus="${esc(a.id)}" aria-pressed="${r}">${r ? 'Refusé : proposer de nouveau' : 'Ne plus me proposer'}</button></div>`;
+}
+function brancherPreferes(c, rouvrir) {
+  const changer = (id, fn, msg) => { S.maj((x) => { const ar = x.articles.find((i) => i.id === id); if (ar) fn(ar); }); toast(msg); rouvrir(); };
+  $$('[data-pf-coeur]', c).forEach((b) => { b.onclick = () => { const oui = b.getAttribute('aria-pressed') !== 'true';
+    changer(b.dataset.pfCoeur, (ar) => definirPrefere(ar, oui), oui ? 'Ajouté à tes préférés ♥' : 'Retiré de tes préférés'); }; });
+  $$('[data-pf-refus]', c).forEach((b) => { b.onclick = (ev) => { ev.preventDefault();
+    const ar0 = S.get().articles.find((i) => i.id === b.dataset.pfRefus), oui = !estRefusee(ar0);
+    changer(b.dataset.pfRefus, (ar) => definirRefusee(ar, oui), oui ? 'Ne sera plus proposé' : 'Proposé de nouveau'); }; });
+}
+
 // --- Spec v1.1 : Meilleurs choix (S10), Remplacement accepté (S11), Caractéristiques (S8) ---
 function htmlMeilleursChoix(a) {
   const regle = remplacementDe(a, S.get().utilisateur);
@@ -2616,6 +2650,7 @@ export function ficheArticle(articleId, ligneId) {
     ${l?.recu?.absent ? `<div class="alerte" style="margin-bottom:10px">🧾 Ce produit n'est pas sur la facture du ${esc(l.recu.date || '')}${l.recu.banniere ? ` (${esc(nomBanniere(l.recu.banniere))})` : ''}.</div>` : ''}
     ${htmlAchats(a.id)}
     <div id="fChoix">${htmlMeilleursChoix(a)}</div>
+    ${htmlPreferes(a, e)}
     <h3>Prix par bannière ${a.format ? `<span class="doux">· ton format : ${esc(formatLisible(a.format))}</span>` : ''}</h3>
     ${tableauOffres(a)}
     <button class="btn sec" id="fChercher" style="width:100%;margin-top:8px">🔎 Chercher chez les bannières</button>
@@ -2765,6 +2800,7 @@ export function ficheArticle(articleId, ligneId) {
     $('#fPhoto', c).onclick = () => photoProduit(a.id);
     brancherCaracteristiques(c, a.id);
     brancherAConfirmer(c, a.id, () => ficheArticle(articleId, ligneId));
+    brancherPreferes(c, () => ficheArticle(articleId, ligneId));
     // Mes achats : toucher un achat ouvre son reçu
     $$('[data-achat-recu]', c).forEach((li) => { li.onclick = () => ouvrirDetailRecu(li.dataset.achatRecu); });
     // Scan pour CET article : remplit nom, marque, format, catégorie, photo, code et vrais prix

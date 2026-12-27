@@ -133,3 +133,47 @@ export function raisonLien(lien, article) {
   if (lien?.n > 1) morceaux.push(`vu ${lien.n} fois`);
   return morceaux.join(' · ');
 }
+
+// --- Produits préférés ♥ et sortes refusées (spec section 5, maquette preferes-v1) -----------
+// Chemin B : deux marques sur la fiche d'un produit, valables pour le foyer : `prefere` et `refusee`.
+export const estPrefere = (a) => a?.prefere === true && a?.refusee !== true;
+export const estRefusee = (a) => a?.refusee === true;
+/** Met ou retire le cœur. Une fiche refusée ne peut pas être préférée. */
+export function definirPrefere(article, oui) {
+  if (oui && !estRefusee(article)) article.prefere = true; else delete article.prefere;
+}
+/** « Ne plus proposer » : refuser retire aussi le cœur. */
+export function definirRefusee(article, oui) {
+  if (oui) { article.refusee = true; delete article.prefere; } else delete article.refusee;
+}
+
+/**
+ * Offres d'une fiche famille (lignes d'offresArticle, chacune avec `articleEnfant` et `banniere`), avant le classement.
+ * - Les offres d'une fiche refusée sortent, partout.
+ * - Dans une bannière où un préféré a un prix, seuls les préférés restent ; la moins chère des offres mises de côté
+ *   est notée sur le préféré le moins cher (`moinsCher : { nom, ecart, uniteRef }`) si elle coûte moins.
+ * Sans cœur ni refus, les lignes reviennent telles quelles.
+ * @param nomDe (idFiche) → nom court à écrire dans « Moins cher : … »
+ */
+export function appliquerPreferes(lignes, { preferes = new Set(), refusees = new Set(), nomDe = () => '' } = {}) {
+  const cmp = (o) => (o.pc !== undefined ? o.pc : o.pu) ?? Infinity;
+  let reste = (lignes || []).filter((l) => !refusees.has(l.articleEnfant));
+  if (!preferes.size) return reste;
+  const parBan = new Map();
+  for (const l of reste) (parBan.get(l.banniere) || parBan.set(l.banniere, []).get(l.banniere)).push(l);
+  const sorties = new Set();
+  for (const groupe of parBan.values()) {
+    const pref = groupe.filter((l) => l.pu != null && preferes.has(l.articleEnfant)).sort((a, b) => cmp(a) - cmp(b));
+    if (!pref.length) continue;
+    const autres = groupe.filter((l) => !preferes.has(l.articleEnfant));
+    for (const l of autres) sorties.add(l);
+    for (const l of pref) l.prefere = true;
+    const moins = autres.filter((l) => l.pu != null && !l.perso && !l.douteux && !l.aVerifier).sort((a, b) => cmp(a) - cmp(b))[0];
+    const tete = pref.find((l) => !l.perso) || pref[0];
+    // L'écart se dit seulement quand les deux prix se comparent dans la même unité
+    if (moins && cmp(moins) < cmp(tete) - 0.004 && (moins.pc !== undefined) === (tete.pc !== undefined) && moins.uniteRef === tete.uniteRef) {
+      tete.moinsCher = { nom: nomDe(moins.articleEnfant) || moins.produitOffre || '', ecart: cmp(tete) - cmp(moins), uniteRef: tete.uniteRef };
+    }
+  }
+  return reste.filter((l) => !sorties.has(l));
+}
