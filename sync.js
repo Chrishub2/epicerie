@@ -147,6 +147,7 @@ async function demarrer() {
   await pousser();
   ecouterTempsReel();
   if (!abonne) { S.abonner(() => planifierEnvoi()); abonne = true; }
+  planifierEnvoi();   // v210 : ce qui a changé pendant le démarrage (personne n'écoutait encore) part aussi
   signaler();
   // v182 — catalogue commun : lu après le foyer (jamais bloquant), puis les fiches du foyer sont proposées
   sb.rpc('est_admin').then(({ data }) => {
@@ -281,7 +282,9 @@ let minuterieCommun = null;
 
 /** Envoie ce qui a changé sur ce téléphone depuis le dernier envoi. */
 export async function pousser() {
-  if (!estPret() || !navigator.onLine || enEnvoi) return;
+  if (!estPret() || !navigator.onLine) return;
+  // v210 : un changement fait pendant un envoi était abandonné jusqu'au changement suivant → on renvoie juste après
+  if (enEnvoi) { aRenvoyer = true; return; }
   enEnvoi = true;
   try {
     if (await versionTropVieille()) {
@@ -355,8 +358,12 @@ export async function pousser() {
   } catch (err) {
     console.warn('Synchronisation : envoi reporté', err);
     meta.erreurEnvoi = err?.message || String(err); ecrireMeta(); signaler();
-  } finally { enEnvoi = false; }
+  } finally {
+    enEnvoi = false;
+    if (aRenvoyer) { aRenvoyer = false; planifierEnvoi(); }
+  }
 }
+let aRenvoyer = false;
 
 const refusVersion = [];   // refus des écritures versionnées de l'envoi en cours (v208)
 /** Écriture avec contrôle de version ; conflit (40001) → version de la base relue et fusionnée (appliquer). */
