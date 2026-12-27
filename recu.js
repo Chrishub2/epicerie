@@ -515,7 +515,7 @@ export async function appliquerRecu(recuId, etat = () => {}, opts = {}) {
     source('ancien');
     // Recherche en ligne : complète la fiche reliée ou documente la ligne non reliée
     let info = null;
-    const manque = a && (!a.imageUrl || !a.format || !a.marque);
+    const manque = a && !devine && (!a.imageUrl || !a.format || !a.marque); // lien deviné : son numéro ne documente pas la fiche
     if (codes.length && (manque || !a) && navigator.onLine) {
       try { info = await infosCode(codes[0]); } catch { info = null; }
     }
@@ -537,6 +537,13 @@ export async function appliquerRecu(recuId, etat = () => {}, opts = {}) {
     const artNow = S.get().articles.find((y) => y.id === a.id) || a;
     const choixV = v ? { variante: v } : P.varianteDeLAchat(artNow,
       { codes, banniere: r.banniere, libelle: l.libelle, marque: marqueLigne, format: fmtLigne ? formatLisible(fmtLigne) || fmtLigne : '' });
+    if (choixV.nouvelle) {
+      // Lien deviné : le numéro n'est pas appris (il ferait passer l'erreur pour un lien sûr au prochain reçu)
+      if (devine) choixV.nouvelle.codes = [];
+      // Variante déjà créée pour cet achat (relecture, 2e reçu, confirmation à la main) : on la reprend au lieu d'en ajouter une
+      const deja = P.varianteSansCode(artNow, choixV.nouvelle);
+      if (deja) { choixV.variante = deja; delete choixV.nouvelle; }
+    }
     // Prix payé comparé au prix affiché de la MÊME marque/format (son format à elle), avant d'ajouter le prix payé
     const vChoisie = choixV.variante;
     const formatAchat = vChoisie?.format || choixV.nouvelle?.format || artNow.format;
@@ -554,9 +561,9 @@ export async function appliquerRecu(recuId, etat = () => {}, opts = {}) {
       if (choixV.nouvelle) { va = P.ajouterVariante(ar, choixV.nouvelle); if (info?.image) va.imageUrl = info.image; complete = true; }
       else va = ar.variantes?.find((y) => y.id === choixV.variante?.id) || P.variantePref(ar);
       const estPref = va === P.variantePref(ar);
-      if (codes.length && !choixV.nouvelle) {
-        if (estPref) ar.codes = [...new Set([...(ar.codes || []), ...codes])];
-        else P.modifierVariante(ar, va.id, { codes: [...(va.codes || []), ...codes] });
+      if (codes.length && !devine) { // lien sûr : numéro appris, y compris les numéros de magasin de 6 ou 7 chiffres (Costco)
+        ar.codes = [...new Set([...(ar.codes || []), ...codes])];
+        if (!estPref) va.codes = [...new Set([...(va.codes || []), ...codes])];
       }
       const fmt = fmtLigne;
       if (!estPref) { // autre marque/format : on complète la variante, pas la fiche

@@ -356,6 +356,12 @@ export function varianteDeLAchat(a, { codes = [], banniere, libelle, marque, for
   return { variante: variantePref(a), raison: 'habituelle' };
 }
 
+/** Variante active, autre que la préférée, sans code et de même marque et même format écrits (vides compris) : celle d'un achat pas encore confirmé. */
+export function varianteSansCode(a, { marque = '', format = '' } = {}) {
+  const pref = variantePref(a), t = (x) => String(x || '').trim().toLowerCase();
+  return variantesActives(a).find((v) => v !== pref && !v.codes?.length && t(v.marque) === t(marque) && t(v.format) === t(format)) || null;
+}
+
 // ---------------------------------------------------------------------
 // Fiche complète ? (v42 : catalogue)
 // ---------------------------------------------------------------------
