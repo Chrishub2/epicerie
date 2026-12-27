@@ -546,6 +546,18 @@ button.btn.rv-second { width: 100%; }
 .rc-comp dt { color: var(--doux); }
 .rc-comp dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .rc-pourquoi { margin-top: 6px; font-size: 13px; color: var(--doux); }
+/* v209 — vérification du reçu (maquette verif-recu-v1) */
+.rc-comp.trois { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; }
+.rc-comp.trois dd:nth-of-type(even) { text-align: right; }
+.rc-bilan { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--vert-fond); color: var(--vert); }
+.rc-bilan b, .rc-bilan span { display: block; }
+.rc-bilan span { font-size: 12.5px; color: var(--texte); margin-top: 2px; }
+.rc-bilan.mal { background: var(--rouge-fond); color: var(--rouge); }
+.rc-bilan.neutre { background: var(--gris-fond); color: var(--texte); }
+.rc-double { cursor: default; }
+.rc-trop { margin-top: 8px; min-height: 40px; padding: 8px 14px; font: inherit; font-size: 13.5px; border-radius: 10px; border: 1px solid var(--ligne); background: var(--gris-fond); color: var(--texte); cursor: pointer; }
+.rc-trop[aria-pressed="true"] { background: var(--rouge-fond); border-color: var(--rouge); color: var(--rouge); font-weight: 600; }
+.rc-grand { font-size: 17px; display: flex; justify-content: space-between; }
 .rc-preuve { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .rc-preuve a { display: inline-block; padding: 7px 11px; border-radius: 999px; background: var(--accent-doux); color: var(--accent);
   font-size: 13.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }

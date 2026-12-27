@@ -6,7 +6,7 @@
 // rien n'est inventé (une ligne non reconnue reste « non reliée »).
 // =====================================================================
 import * as S from './store.js';
-import { esc, argent, nomBanniere, offresArticle } from './ui.js';
+import { esc, argent, nomBanniere, offresArticle, logo } from './ui.js';
 import { gtinVariantes, chiffreControle, analyserFormat, formatLisible, normaliser } from './normalise.js';
 import * as P from './produits.js';
 import { BANNIERES } from './demo-data.js';
@@ -15,6 +15,7 @@ import { enfantsGenerique } from './arbre-recherche.js';
 import { familleDe } from './visuels.js';
 import { decompositionRecu, programmeDe } from './points.js';
 import { valeurPoints } from './fidelite.js';
+import { verifierPrix, reunir } from './verif-recu.js';
 
 /** Une ligne de liste couvre-t-elle cette fiche ? La sienne, ou une ligne générique (niveau 1 ou 2, v117) dont elle est une fiche dessous. */
 function ligneCouvre(etat, ligne, articleId) {
@@ -801,45 +802,51 @@ export function forcePreuve(src, dateAchat) {
   return 'indicative';
 }
 
-/** Pourquoi une preuve n'est qu'indicative, en mots simples. */
-function texteForce(src) {
-  if (!src) return 'source introuvable';
-  if (src.source === 'site_banniere' || (src.lienMarchand && !src.url)) return 'site web de la bannière';
-  if (src.source === 'epiceries_ca') return 'épiceries.ca, un site qui recopie les prix';
-  if (src.type === 'circulaire') return 'circulaire qui n\'était plus en vigueur';
-  return 'prix noté dans l\'app';
-}
-
 /** Montant de l'écart sur la ligne entière (prix × quantité, ou × poids en kg). */
 const ecartLigne = ecartVerdict;   // v177 : le calcul est dans lignes-recu.js (testé)
 
-/** Total « à réclamer » d'un reçu : payé plus que le prix affiché de CE magasin, avec preuve forte (même règle que htmlDetail). */
-export function aReclamer(r) {
-  let t = 0;
-  for (const l of r.lignes || []) {
-    const et = etatLigne(l);
-    if (et === 'hors' || et === 'verifier' || et === 'aucun' || l.verdict?.statut !== 'plus') continue;
-    const src = sourcePrevu(r, l);
-    if (src && r.banniere && src.banniere && src.banniere !== r.banniere) continue;
-    if (forcePreuve(src, r.date) === 'forte') t += ecartLigne(l);
-  }
-  return Math.round(t * 100) / 100;
+/** v209 — Vérification du reçu (verif-recu.js, testé) avec les preuves et les anciens reçus de l'app. */
+export function verification(r) {
+  return verifierPrix(r, S.get().recus || [], { sourceDe: (l) => sourcePrevu(r, l), forceDe: (src) => forcePreuve(src, r.date) });
 }
 
-/** v177 — Verdict du reçu en une ligne : payé juste, trop payé, moins cher que prévu (en dollars), et ce qui reste à vérifier. */
-export function htmlBilanVerdicts(b) {
-  const n = b.juste + b.trop + b.moins;
-  if (!n && !b.sans && !b.aVerifier) return '';
-  const s = (k) => (k > 1 ? 's' : '');
-  const morceaux = [
-    b.juste ? `<span>✓ ${b.juste} au bon prix</span>` : '',
-    b.trop ? `<span style="color:var(--rouge)">▲ ${b.trop} payé${s(b.trop)} plus cher que prévu : +${argent(b.tropTotal)}</span>` : '',
-    b.moins ? `<span style="color:var(--vert)">▼ ${b.moins} moins cher${s(b.moins)} que prévu : −${argent(b.moinsTotal)}</span>` : '',
-    b.sans ? `<span class="doux">${b.sans} sans prix pour comparer</span>` : '',
-    b.aVerifier ? `<span class="doux">${b.aVerifier} à vérifier</span>` : '',
-  ].filter(Boolean);
-  return `<div class="rc-verdict" style="display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin-top:8px">${morceaux.join('')}</div>`;
+/** Total « à réclamer » d'un reçu : payé plus que le prix affiché de CE magasin (preuve forte) + articles « un de trop ». */
+export const aReclamer = (r) => verification(r).aReclamer;
+
+/** « Un de trop » : note (ou retire la note) qu'un article passé plusieurs fois a été compté une fois de trop. */
+export function basculerDeTrop(recuId, cle) {
+  S.maj((x) => {
+    const r = (x.recus || []).find((y) => y.id === recuId);
+    if (!r) return;
+    const d = new Set(r.deTrop || []);
+    if (d.has(cle)) d.delete(cle); else d.add(cle);
+    r.deTrop = [...d];
+  });
 }
+
+/** Écran à montrer au comptoir : quoi corriger, et de quoi retrouver la transaction. */
+function htmlComptoir(r, V, nomDe) {
+  const L = r.lignes || [];
+  const items = [
+    ...reunir(L, V.groupes.reclamer, V.mode).map((x) => {
+      const vd = L[x.i].verdict, src = sourcePrevu(r, L[x.i]), u = vd.unite || '';
+      const ou = src?.source === 'photo' ? 'étiquette' : 'circulaire';
+      return { nom: nomDe(L[x.i], x.n), detail: `Payé ${argent(vd.paye)}${u} · ${ou} ${argent(vd.attendu)}${u}`, montant: x.lignes.reduce((t, i) => t + ecartLigne(L[i]), 0), src };
+    }),
+    ...V.doubles.filter((d) => d.deTrop).map((d) => ({ nom: nomDe(L[d.lignes[0]]), detail: `Compté ${d.n} fois, ${d.n - 1} pris`, montant: d.prix })),
+  ];
+  const info = (t, v) => (v ? `<dt>${t}</dt><dd>${esc(String(v))}</dd>` : '');
+  const quand = r.date ? new Date(`${r.date}T12:00`).toLocaleDateString('fr-CA', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  return `<div id="rcComptoir" hidden><button class="btn sec" data-retour-recu>← Retour au reçu</button>
+    <h3 class="rc-h rc-grand">À corriger <span>${argent(V.aReclamer)}</span></h3>
+    ${items.map((x) => `<div class="rc-carte"><div class="rc-c1 rc-grand"><span>${esc(x.nom)}</span><span>${argent(x.montant)}</span></div><div>${esc(x.detail)}</div>${x.src ? htmlPreuvePrevu(x.src, r.date) : ''}</div>`).join('')}
+    <div class="rc-carte"><dl class="rc-comp" style="margin:0">${info('Magasin', r.magasin || nomBanniere(r.banniere))}${info('Date', [quand, r.heure].filter(Boolean).join(', '))}${info('Transaction', r.transaction)}${info('Caisse', r.caisse)}</dl></div>
+    <p class="rc-note">Montants avant taxes.</p>
+    <button class="btn sec" data-photo-comptoir>Photo du reçu</button><div id="rcPhotoComptoir"></div></div>`;
+}
+
+/** « IGA Les Marchés Pépin » → « Les Marchés Pépin » : la pastille dit déjà la bannière. */
+const sansBanniere = (magasin, ban) => (String(magasin || '').toLowerCase().startsWith(ban.toLowerCase()) ? magasin.slice(ban.length).replace(/^[\s,–-]+/, '') : magasin || '');
 
 export function htmlDetail(r) {
   const champ = (lib, val) => (val != null && val !== '' ? `<tr><td class="doux">${esc(lib)}</td><td>${esc(String(val))}</td></tr>` : '');
@@ -847,106 +854,99 @@ export function htmlDetail(r) {
   const cons = consignes(r.lignes || []);
   const NATURE = { consigne: '♻️ Consigne', coupon: '🎟️ Coupon', sac: '🛍️ Sac', frais: '🧾 Frais', points: '💳 Payé en points' };
   const ban = r.banniere ? nomBanniere(r.banniere) : 'ce magasin';
-  const deBan = `${/^[aeiouyàâéèêîôû]/i.test(ban) ? 'd’' : 'de '}${esc(ban)}`;   // « d’IGA », « de Metro »
   const pu = (x, u) => `${argent(x)}${u || ''}`;
-  const nomDe = (l, i) => {
-    const et = etatLigne(l), nat = natureLigne(l);
-    const n = et === 'hors' && nat !== 'produit' ? `${NATURE[nat]} · ${l.libelle}` : (l.nomClair || l.nomEnLigne || l.libelle);
-    return n + (l.quantite > 1 && !pesee(l) ? ` ×${l.quantite}` : cons[i] ? ' ♻️' : '');
+  const nomBrut = (l) => {
+    const nat = natureLigne(l);
+    return etatLigne(l) === 'hors' && nat !== 'produit' ? `${NATURE[nat]} · ${l.libelle}` : (l.nomClair || l.nomEnLigne || l.libelle);
   };
+  const nomDe = (l, n = 1) => nomBrut(l) + (n > 1 ? ` ×${n}` : '');
   const sousRabais = (l) => (l.rabais ? (soustrait(l) ? `rabais ${argent(l.rabais)}, dont −${argent(soustrait(l))} à la caisse` : `rabais ${argent(l.rabais)} déjà déduit`) : '');
   const etat = S.get();
   const notes = (l) => (etatLigne(l) === 'hors' && !l.articleId ? '' : htmlNotesLigne(etat, r, l));   // sac, consigne… : pas de notes
-  const ligne = (l, i, sous = '', cls = '') => `<li class="rc-l ${etatLigne(l)} ${cls}" data-ligne="${i}"><span class="rc-nom">${esc(nomDe(l, i))}${sous ? `<span class="rc-sous">${sous}</span>` : ''}${notes(l)}</span><span class="rc-px">${argent(l.prix)}</span></li>`;
-
-  // Tri des lignes
   const L = r.lignes || [];
-  // Payé plus cher : « à réclamer » seulement avec une preuve FORTE (photo de l'étiquette, circulaire de ce magasin en vigueur) ;
-  // un prix de site web (« les prix peuvent varier »), d'épiceries.ca ou trop vieux → « à vérifier en magasin » (demande de Chris, 22 nov. 2026)
-  const G = { verifier: [], ici: [], indicatif: [], ailleurs: [], ok: [], moins: [], sans: [], hors: [] };
-  L.forEach((l, i) => {
-    const et = etatLigne(l), st = l.verdict?.statut;
-    if (et === 'hors') G.hors.push(i);
-    else if (et === 'verifier' || et === 'aucun') G.verifier.push(i);
-    else if (st === 'plus') {
-      const src = sourcePrevu(r, l);
-      if (src && r.banniere && src.banniere && src.banniere !== r.banniere) G.ailleurs.push(i);
-      else (forcePreuve(src, r.date) === 'forte' ? G.ici : G.indicatif).push(i);
-    }
-    else if (st === 'ok') G.ok.push(i);
-    else if (st === 'moins') G.moins.push(i);
-    else G.sans.push(i);
-  });
-  const parEcart = (a, b) => ecartLigne(L[b]) - ecartLigne(L[a]);
-  G.ici.sort(parEcart); G.indicatif.sort(parEcart); G.ailleurs.sort(parEcart);
-  const totIci = Math.round(G.ici.reduce((s, i) => s + ecartLigne(L[i]), 0) * 100) / 100;
+  const V = verification(r), G = V.groupes;
+  const montant = (x) => x.lignes.reduce((t, i) => t + (Number(L[i].prix) || 0), 0);
+  // Une ligne par article (les lignes identiques sont réunies) ; toucher ouvre toujours son détail
+  const ligne = (x, sous = '') => {
+    const l = L[x.i];
+    return `<li class="rc-l ${etatLigne(l)}" data-ligne="${x.i}"><span class="rc-nom">${esc(nomDe(l, x.n))}${cons[x.i] ? ' ♻️' : ''}${sous ? `<span class="rc-sous">${sous}</span>` : ''}${notes(l)}</span><span class="rc-px">${argent(montant(x))}</span></li>`;
+  };
+  const groupe = (titre, ids, sous = () => '') => {
+    const xs = reunir(L, ids, V.mode);
+    return xs.length ? `<details class="rc-groupe"><summary>${titre}<span class="rc-n">${xs.reduce((n, x) => n + x.n, 0)}</span></summary><ul class="rc-liste">${xs.map((x) => ligne(x, sous(x))).join('')}</ul></details>` : '';
+  };
+  const fois = (i) => { const h = V.avant[i]; return h ? `${pu(h.prix, h.unite)} le ${dateCourte(h.date)}` : ''; };
   // v200 (étape 6) : payé de ta poche / payé en points / économisé, chacun compté une seule fois
   const dec = decompositionRecu(r);
   const prog = programmeDe(r.programmeFidelite);
   const nomProg = { scene_plus: 'Scène+', pc_optimum: 'PC Optimum', metro_moi: 'Moi', familiplus: 'Familiplus', triangle: 'Triangle' }[prog] || '';
   const valGagnes = dec.ptsGagnes && prog ? valeurPoints(dec.ptsGagnes, prog) : null;
-  const totIndicatif = Math.round(G.indicatif.reduce((s, i) => s + ecartLigne(L[i]), 0) * 100) / 100;
-  const totAilleurs = Math.round(G.ailleurs.reduce((s, i) => s + ecartLigne(L[i]), 0) * 100) / 100;
-  const bansAilleurs = [...new Set(G.ailleurs.map((i) => sourcePrevu(r, L[i])?.banniere).filter(Boolean).map(nomBanniere))];
 
-  // Carte d'un écart (ici : à réclamer ; ailleurs : info pour la prochaine fois)
-  // genre : 'ici' (à réclamer, preuve forte) · 'indicatif' (même magasin, prix indicatif) · 'ailleurs'
-  const carte = (i, genre) => {
-    const ici = genre !== 'ailleurs';
-    const l = L[i], vd = l.verdict, src = sourcePrevu(r, l);
-    const raisons = (vd.explication || []).filter((x) => !/Politique d'exactitude/.test(x));
-    const memeTexte = (x, y) => String(x).replace(/\s/g, '') === String(y).replace(/\s/g, '');
-    const offreSrc = src?.offre && !memeTexte(src.offre, pu(vd.attendu, vd.unite)) ? ` · ${esc(src.offre)}${src.format ? ` ${esc(src.format)}` : ''}` : '';
-    return `<li class="rc-carte ${genre}" data-ligne="${i}">
-      <div class="rc-c1"><span>${esc(nomDe(l, i))}${notes(l)}</span><span class="rc-ecart">${ici ? '+' : '−'}${argent(Math.abs(ecartLigne(l)))}</span></div>
-      <dl class="rc-comp">
-        <dt>Payé</dt><dd><b>${pu(vd.paye, vd.unite)}</b>${vd.unite || Number(l.quantite) > 1 ? ` <span class="doux">(${argent(l.prix)})</span>` : ''}</dd>
-        <dt>${ici ? 'Affiché' : 'Ailleurs'}</dt><dd>${pu(vd.attendu, vd.unite)} <span class="doux">· ${esc(nomBanniere(src?.banniere || vd.banniere || r.banniere))}${offreSrc}</span></dd>
-        ${l.rabais ? `<dt>Rabais</dt><dd>${esc(sousRabais(l))}</dd>` : ''}
-        <dt>Facture</dt><dd class="doux">${esc(l.libelle)}${l.poids ? ` · ${esc(l.poids)}` : ''}</dd>
+  // Carte d'un écart. genre : 'ici' (à réclamer, preuve forte) · 'indicatif' (vu en ligne, même magasin) · 'ailleurs'
+  const carte = (x, genre) => {
+    const l = L[x.i], vd = l.verdict, src = sourcePrevu(r, l), h = V.avant[x.i];
+    const ecart = Math.abs(x.lignes.reduce((t, i) => t + ecartLigne(L[i]), 0));
+    const lib = genre === 'ailleurs' ? 'Ailleurs' : src?.source === 'photo' ? 'Étiquette' : genre === 'ici' ? 'Circulaire' : src?.source === 'manuel' ? 'Noté' : 'Vu en ligne';
+    const quandVu = src?.debut && src.fin ? `${dateCourte(src.debut)} au ${dateCourte(src.fin)}` : src?.observeLe ? dateCourte(src.observeLe) : '';
+    return `<li class="rc-carte ${genre}" data-ligne="${x.i}">
+      <div class="rc-c1"><span>${esc(nomDe(l, x.n))}</span><span class="rc-ecart">${genre === 'ailleurs' ? '−' : '+'}${argent(ecart)}</span></div>
+      <dl class="rc-comp trois">
+        <dt>Payé</dt><dd></dd><dd>${pu(vd.paye, vd.unite)}${x.n > 1 && !vd.unite ? ' chacun' : ''}</dd>
+        <dt>${lib}</dt><dd>${logo(src.banniere)} <span class="doux">${esc(quandVu)}</span></dd><dd>${pu(vd.attendu, vd.unite)}</dd>
+        ${h && genre !== 'ailleurs' ? `<dt>La dernière fois</dt><dd class="doux">${esc(dateCourte(h.date))}</dd><dd>${pu(h.prix, h.unite)}</dd>` : ''}
       </dl>
-      ${raisons.length ? `<div class="rc-pourquoi">${raisons.map(esc).join(' ')}</div>` : ''}
+      ${genre === 'ailleurs' && src.produit ? `<div class="rc-vu">${esc(src.produit)}${src.format ? ` · ${esc(src.format)}` : ''}</div>` : ''}
       ${htmlPreuvePrevu(src, r.date)}
-      ${genre === 'ici' ? `<div class="rc-droit">Preuve forte : ${src?.source === 'photo' ? 'étiquette photographiée en magasin' : `circulaire ${deBan} en vigueur ce jour-là`}. Politique d'exactitude des prix — article gratuit jusqu'à 15 $. Montre la preuve et ton reçu au service à la clientèle.</div>`
-        : genre === 'indicatif' ? `<div class="rc-indicatif">Prix indicatif (${esc(texteForce(src))}) : il peut varier d'une succursale à l'autre. Vérifie l'étiquette en magasin et prends-la en photo : c'est elle qui compte.</div>` : ''}
+      ${genre === 'ici' ? '<div class="rc-vu">Politique d\'exactitude des prix : un article de 15 $ ou moins peut être remis gratuitement.</div>'
+        : genre === 'indicatif' ? '<div class="rc-vu">Le prix en ligne peut différer de celui du magasin.</div>' : ''}
     </li>`;
   };
-  const groupe = (titre, ids, sous) => (ids.length
-    ? `<details class="rc-groupe"><summary>${titre}<span class="rc-n">${ids.length}</span></summary><ul class="rc-liste">${ids.map((i) => ligne(L[i], i, sous(L[i]))).join('')}</ul></details>` : '');
+  const cartes = (ids, genre) => `<ul class="rc-liste rc-cartes">${reunir(L, ids, V.mode).map((x) => carte(x, genre)).join('')}</ul>`;
+  const titre = (t, n) => `<h3 class="rc-h">${t} <span class="doux">${n}</span></h3>`;
+  const nTrop = V.doubles.filter((d) => d.deTrop).length, nPlus = reunir(L, G.reclamer, V.mode).length;
+  const s = (n) => (n > 1 ? 's' : '');
+  const verdict = V.aReclamer > 0
+    ? `<div class="rc-bilan mal"><b>${argent(V.aReclamer)} à réclamer</b><span>${[nPlus ? `${nPlus} article${s(nPlus)} payé${s(nPlus)} plus cher que le prix affiché` : '', nTrop ? `${nTrop} article${s(nTrop)} compté${s(nTrop)} une fois de trop` : ''].filter(Boolean).join(' · ')}</span></div>
+      <button class="btn" data-comptoir style="width:100%;margin-top:8px">Montrer au comptoir</button>`
+    : !V.articles ? ''
+    : V.compares ? `<div class="rc-bilan"><b>✓ Aucune erreur de caisse trouvée</b><span>${V.compares} article${s(V.compares)} sur ${V.articles} ${V.compares > 1 ? 'avaient' : 'avait'} un prix à comparer</span></div>`
+    : '<div class="rc-bilan neutre"><b>Aucun prix à comparer pour l\'instant</b><span>Ce reçu servira de repère pour ton prochain achat ici</span></div>';
 
   const alerte = !v ? '<div class="alerte">⏳ Pas encore lu (en attente du réseau).</div>'
     : v.ok ? '' : `<div class="alerte">⚠️ À vérifier : ${v.problemes.map(esc).join(' ')}</div>`;
   const date = r.date ? new Date(`${r.date}T12:00`).toLocaleDateString('fr-CA', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const quand = [date, r.heure ? r.heure.replace(':', ' h ') : '', r.nombreArticles != null ? `${r.nombreArticles} articles` : '', r.modePaiement].filter(Boolean);
-  return `${alerte}
+  return `<div id="rcEcran">${alerte}
     <div class="rc-tete">
-      <div class="rc-mag">${esc(r.magasin || ban)}</div>
+      <div class="rc-mag">${r.banniere ? `${logo(r.banniere)} ${esc(sansBanniere(r.magasin, ban))}` : esc(r.magasin || ban)}</div>
       <div class="rc-quand">${quand.map(esc).join(' · ')}</div>
       <div class="rc-chiffres${dec.points > 0 ? ' quatre' : ''}">
         <div><b>${r.total != null ? argent(r.total) : '—'}</b><span>${dec.points > 0 ? 'de ta poche' : 'payé'}</span></div>
         ${dec.points > 0 ? `<div class="bleu"><b>${argent(dec.points)}</b><span>en points${nomProg ? ` ${esc(nomProg)}` : ''}</span></div>` : ''}
         <div class="vert"><b>${r.economies != null ? argent(r.economies) : bilanVerdicts(L).rabaisCaisse > 0 ? argent(bilanVerdicts(L).rabaisCaisse) : '—'}</b><span>${r.economies == null && bilanVerdicts(L).rabaisCaisse > 0 ? 'économisé (rabais des lignes)' : 'économisé'}</span></div>
-        <div class="${totIci > 0 ? 'rouge' : 'vert'}"><b>${argent(totIci)}</b><span>${totIci > 0 ? 'à réclamer (preuve forte)' : 'à réclamer : aucun écart prouvé'}</span></div>
+        <div class="${V.aReclamer > 0 ? 'rouge' : 'vert'}"><b>${argent(V.aReclamer)}</b><span>à réclamer</span></div>
       </div>
       ${dec.points > 0 && dec.poche != null ? `<dl class="rc-decomp"><dt>Achats (avant points)</dt><dd>${argent(dec.achats)}</dd>
         <dt>Payé avec ${dec.ptsEchanges ? `${dec.ptsEchanges.toLocaleString('fr-CA')} pts` : 'des points'}${nomProg ? ` ${esc(nomProg)}` : ''}</dt><dd>−${argent(dec.points)}</dd>
         <dt class="tot">Payé de ta poche</dt><dd class="tot">${argent(dec.poche)}</dd></dl>
         <p class="rc-note">Les points échangés ne sont pas un rabais : ils comptent une fois, aujourd'hui, dans tes économies « points compris » (Suivi).</p>` : ''}
       ${dec.ptsGagnes ? `<div class="rc-banque">+ ${dec.ptsGagnes.toLocaleString('fr-CA')} pts${nomProg ? ` ${esc(nomProg)}` : ''} gagnés${valGagnes != null ? ` (≈ ${argent(valGagnes)})` : ''} · en banque sur ta carte, pas une économie tant que tu ne les échanges pas</div>` : ''}
-      ${htmlBilanVerdicts(bilanVerdicts(L))}
-      ${totIndicatif > 0 ? `<div class="rc-indicatif-tete">🔎 ${argent(totIndicatif)} de plus que le prix indicatif ${deBan} : à vérifier en magasin</div>` : ''}
-      ${totAilleurs > 0 ? `<div class="rc-ailleurs-tete">💡 ${argent(totAilleurs)} de moins ailleurs (${esc(bansAilleurs.join(', '))})</div>` : ''}
+      ${v ? verdict : ''}
     </div>
-    ${G.verifier.length ? `<h3 class="rc-h">À vérifier <span class="doux">touche une ligne pour confirmer ou changer le produit</span></h3>
-      <ul class="rc-liste">${G.verifier.map((i) => ligne(L[i], i, etatLigne(L[i]) === 'aucun' ? 'Aucun produit associé' : 'Produit à confirmer', etatLigne(L[i]) === 'aucun' ? 'a-voir' : 'a-voir a-confirmer')).join('')}</ul>` : ''}
-    ${G.ici.length ? `<h3 class="rc-h">Payé plus que le prix affiché chez ${esc(ban)} <span class="doux">à réclamer</span></h3><ul class="rc-liste rc-cartes">${G.ici.map((i) => carte(i, 'ici')).join('')}</ul>` : ''}
-    ${G.indicatif.length ? `<h3 class="rc-h">Plus cher que le prix indicatif ${deBan} <span class="doux">à vérifier en magasin</span></h3><ul class="rc-liste rc-cartes">${G.indicatif.map((i) => carte(i, 'indicatif')).join('')}</ul>` : ''}
-    ${G.ailleurs.length ? `<h3 class="rc-h">Moins cher ailleurs <span class="doux">pour la prochaine fois</span></h3><ul class="rc-liste rc-cartes">${G.ailleurs.map((i) => carte(i, 'ailleurs')).join('')}</ul>` : ''}
+    ${G.reclamer.length ? titre('À réclamer', reunir(L, G.reclamer, V.mode).length) + cartes(G.reclamer, 'ici') : ''}
+    ${G.regarder.length ? titre('À regarder', reunir(L, G.regarder, V.mode).length) + cartes(G.regarder, 'indicatif') : ''}
+    ${V.doubles.length ? `${titre('Passés plus d\'une fois', V.doubles.length)}<ul class="rc-liste rc-cartes">${V.doubles.map((d) => `<li class="rc-carte rc-double">
+      <div class="rc-c1"><span>${esc(nomDe(L[d.lignes[0]]))}</span><span class="rc-px">×${d.n} · ${argent(d.n * d.prix)}</span></div>
+      <button type="button" class="rc-trop" data-trop="${esc(d.cle)}" aria-pressed="${d.deTrop}">Un de trop${d.deTrop ? ` · ${argent(d.prix)}` : ''}</button></li>`).join('')}</ul>` : ''}
     <h3 class="rc-h">Le reste du reçu</h3>
-    ${groupe('✓ Au bon prix', G.ok, (l) => sousRabais(l))}
-    ${groupe('↓ Moins cher que prévu', G.moins, (l) => `<span class="rc-vert">${argent(Math.abs(ecartLigne(l)))} de moins que prévu (${pu(l.verdict.attendu, l.verdict.unite)})</span>${l.rabais ? ` · ${sousRabais(l)}` : ''}`)}
-    ${groupe('Sans prix pour comparer', G.sans, () => 'Aucun prix connu avant l\'achat')}
-    ${groupe('Hors produits', G.hors, () => '')}
+    ${groupe('✓ Même prix que la dernière fois', G.meme, (x) => fois(x.i))}
+    ${groupe(`✓ Au prix vu chez ${esc(ban)}`, G.affiche, (x) => sousRabais(L[x.i]))}
+    ${groupe('↓ Moins cher', G.moins, (x) => `<span class="rc-vert">${V.avant[x.i] ? fois(x.i) : `prix vu : ${pu(L[x.i].verdict.attendu, L[x.i].verdict.unite)}`}</span>`)}
+    ${groupe('Rabais terminé, prix régulier inchangé', G.fini, (x) => `${fois(x.i)}, en rabais`)}
+    ${groupe('↑ Plus cher que la dernière fois', G.hausse, (x) => fois(x.i))}
+    ${groupe('Sans prix à comparer', G.sans)}
+    ${G.ailleurs.length ? `<details class="rc-groupe"><summary>Moins cher ailleurs, pour la prochaine fois<span class="rc-n">${reunir(L, G.ailleurs, V.mode).length}</span></summary><div class="rc-details">${cartes(G.ailleurs, 'ailleurs')}</div></details>` : ''}
+    ${groupe('Hors produits', G.hors)}
     <details id="rcEntierBloc" class="rc-groupe"><summary>🧾 Photos du reçu</summary><div id="rcEntier"></div></details>
     <details class="rc-groupe"><summary>Détails de la facture</summary><div class="rc-details">
       <table class="comp">${champ('Bannière', r.banniere && nomBanniere(r.banniere))}${champ('Succursale', r.magasin)}${champ('Adresse', r.adresse)}${champ('Téléphone', r.telephone)}
@@ -958,5 +958,5 @@ export function htmlDetail(r) {
       ${v?.resume ? `<p class="doux">${esc(v.resume)}</p>` : ''}
       ${r.texte ? `<details style="margin-top:8px"><summary class="doux">Texte lu</summary><pre style="white-space:pre-wrap;font-size:12px">${esc(r.texte)}</pre></details>` : ''}</div></details>
     <button class="btn rv-principal" id="rcTermine" style="margin-top:14px">✓ Terminé</button>
-    <div class="rv-note">Tes corrections sont déjà enregistrées.</div>`;
+    <div class="rv-note">Tes corrections sont déjà enregistrées.</div></div>${V.aReclamer > 0 ? htmlComptoir(r, V, nomDe) : ''}`;
 }

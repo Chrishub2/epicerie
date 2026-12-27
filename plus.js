@@ -1118,7 +1118,7 @@ export async function ouvrirDetailRecu(id) {
   const aAppliquer = r.statut === 'lu' && !(r.applique && r.bilan?.relies);
   ouvrirModale('Reçu', `${aAppliquer ? '<button class="btn" id="rcAppliquer" style="width:100%;margin-bottom:10px">Remplir ma liste avec ce reçu</button>' : ''}
     ${R.htmlDetail(r)}
-    ${r.statut === 'lu' && r.lignes?.length ? `<details class="rc-groupe"${aVoir ? ' open' : ''}><summary>🛠 Outils du reçu</summary><div class="rc-details">
+    <div id="rcOutils">${r.statut === 'lu' && r.lignes?.length ? `<details class="rc-groupe"${aVoir ? ' open' : ''}><summary>🛠 Outils du reçu</summary><div class="rc-details">
       <p class="doux" style="margin:0 0 8px">Produits en main ? Scanne leur code-barres ou prends-les en photo : je retrouve la ligne et je l'associe.</p>
       <div class="rang envelopper">
         <button class="btn sec" id="rcScan">📷 Scanner un code-barres</button><button class="btn sec" id="rcPhotoProd">🖼️ Photo du produit</button>
@@ -1127,7 +1127,7 @@ export async function ouvrirDetailRecu(id) {
         ${!r.verification || r.source !== 'ia' || (r.applique && !r.bilan?.relies) ? '<button class="btn sec" id="rcRelire">🔄 Relire avec l\'IA</button>' : ''}
         ${v && !v.ok ? '<button class="btn sec" id="rcRefaire">📷 Reprendre ce reçu</button>' : ''}</div>
       <button class="btn danger" id="supRecu" style="margin-top:12px">Supprimer ce reçu</button></div></details>`
-    : '<button class="btn danger" id="supRecu" style="margin-top:14px">Supprimer ce reçu</button>'}`, (c) => {
+    : '<button class="btn danger" id="supRecu" style="margin-top:14px">Supprimer ce reçu</button>'}</div>`, (c) => {
     $('#rcTermine', c)?.addEventListener('click', () => fermerModale());
     // Preuves : la page de circulaire (image privée) s'ouvre par un lien signé ; un lien ne déplie pas la ligne
     const liensCirc = $$('[data-offrecirc]', c);
@@ -1136,6 +1136,27 @@ export async function ouvrirDetailRecu(id) {
       else x.textContent = '📄 Circulaire (page plus gardée)';
     })).catch(() => {});
     $$('.rc-preuve a', c).forEach((a) => a.addEventListener('click', (ev) => ev.stopPropagation()));
+    // v209 : « Un de trop » (gardé avec le reçu) et l'écran à montrer au comptoir
+    $$('[data-trop]', c).forEach((b) => b.addEventListener('click', () => {
+      // L'écran est redessiné : le bouton touché reste au même endroit, les groupes ouverts restent ouverts
+      const cle = b.dataset.trop, y = b.getBoundingClientRect().top;
+      const nomGroupe = (d) => $('summary', d)?.firstChild?.textContent;
+      const ouverts = $$('details[open]', c).map(nomGroupe);
+      R.basculerDeTrop(r.id, cle);
+      ouvrirDetailRecu(r.id).then(() => {
+        $$('details', c).forEach((d) => { if (ouverts.includes(nomGroupe(d))) d.open = true; });
+        const b2 = $$('[data-trop]', c).find((z) => z.dataset.trop === cle);
+        let p = b2?.parentElement;
+        while (p && !(p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
+        if (p) p.scrollTop += b2.getBoundingClientRect().top - y;
+        b2?.focus({ preventScroll: true });
+      });
+    }));
+    const comptoir = $('#rcComptoir', c), ecran = $('#rcEcran', c), outils = $('#rcOutils', c);
+    const montrerComptoir = (oui) => { comptoir.hidden = !oui; ecran.hidden = oui; outils.hidden = oui; comptoir.scrollIntoView?.({ block: 'start' }); };
+    $('[data-comptoir]', c)?.addEventListener('click', () => montrerComptoir(true));
+    $('[data-retour-recu]', c)?.addEventListener('click', () => montrerComptoir(false));
+    $('[data-photo-comptoir]', c)?.addEventListener('click', (ev) => { ev.target.hidden = true; R.apercuEntier(r.photoIds || [r.photoId], $('#rcPhotoComptoir', c)); });
     const det = $('#rcEntierBloc', c);
     const montrer = () => { if (det.open && !$('#rcEntier', c).childElementCount) R.apercuEntier(r.photoIds || [r.photoId], $('#rcEntier', c)); };
     det.addEventListener('toggle', montrer);
