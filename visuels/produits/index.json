@@ -1,0 +1,652 @@
+{
+ "amwiqmec0dx7n": {
+  "source": "https://images.openfoodfacts.org/images/products/005/700/000/2992/front_en.60.400.jpg",
+  "date": "2026-11-20",
+  "couleur": {
+   "teinte": 0.74,
+   "lum": 3.99,
+   "retouche": true
+  },
+  "verifier": [
+   "produit touche le bord (coupé ? main ?)"
+  ]
+ },
+ "amwiq32i33ikw": {
+  "source": "https://images.openfoodfacts.org/images/products/006/041/005/4505/front_fr.9.400.jpg",
+  "date": "2026-11-20",
+  "couleur": {
+   "teinte": 1.44,
+   "lum": 1.92,
+   "retouche": true
+  },
+  "verifier": [
+   "produit touche le bord (coupé ? main ?)"
+  ]
+ },
+ "amwiqu2pbisp4": {
+  "source": "https://images.openfoodfacts.org/images/products/006/820/001/0144/front_fr.13.400.jpg",
+  "date": "2026-11-20",
+  "couleur": {
+   "teinte": 1.46,
+   "lum": 11.05,
+   "retouche": false
+  },
+  "verifier": [
+   "produit touche le bord (coupé ? main ?)"
+  ]
+ },
+ "amwiq08qou0os": {
+  "source": "https://cdn.epiceries.ca/416263_EA_ml_primary_front_NA_102021_VOILA_0bb0d5ca19e2ba0b508a09a8ba57001add6c9d75.JPG",
+  "date": "2026-11-20",
+  "couleur": {
+   "teinte": 1.26,
+   "lum": 5.63,
+   "retouche": true
+  },
+  "verifier": [
+   "produit touche le bord (coupé ? main ?)"
+  ]
+ },
+ "amwiefry79l15": {
+  "source": "https://voila.ca/products/tomates-italiennes-roma-4-un/868335EA",
+  "date": "2026-11-21",
+  "couleur": {
+   "teinte": 1.21,
+   "lum": 5.95,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwie5m6tddka": {
+  "source": "https://www.costco.ca/s?keyword=1355285",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.88,
+   "lum": 0.82,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwseliz1dni7": {
+  "source": "https://www.costco.ca/s?keyword=1154961",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.35,
+   "lum": 0.44,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amx294pnneb7e": {
+  "source": "https://www.costco.ca/s?keyword=369765",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.74,
+   "lum": 3.59,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amxic6e54fgt3": {
+  "source": "https://www.costco.ca/s?keyword=356026",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.31,
+   "lum": 3.03,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amxic6e82wxf8": {
+  "source": "https://www.costco.ca/s?keyword=56366",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.13,
+   "lum": 0.13,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amxic6eddsy2r": {
+  "source": "https://www.costco.ca/s?keyword=55503",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.01,
+   "lum": 1.84,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amxic6eeu5dbr": {
+  "source": "https://www.costco.ca/s?keyword=519638",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.05,
+   "lum": 1.14,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amxic6ejly8op": {
+  "source": "https://www.costco.ca/s?keyword=1691714",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.45,
+   "lum": 1.61,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amxic6elaka7t": {
+  "source": "https://www.costco.ca/s?keyword=5428146",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.84,
+   "lum": 0.25,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amxic6eov6spg": {
+  "source": "https://www.costco.ca/s?keyword=1678750",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 3.32,
+   "lum": 7.6,
+   "retouche": false
+  },
+  "verifier": [
+   "fond presque pas retiré"
+  ]
+ },
+ "amxic6eth8ee4": {
+  "source": "https://www.costco.ca/s?keyword=24930",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.75,
+   "lum": 1.06,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amxic6eyndyam": {
+  "source": "https://www.costco.ca/s?keyword=1696245",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.35,
+   "lum": 0.81,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amxic6f2w7d9x": {
+  "source": "https://www.costco.ca/s?keyword=313740",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.75,
+   "lum": 1.38,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amy5c1105n10": {
+  "source": "https://www.costco.ca/s?keyword=55506",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.53,
+   "lum": 4.09,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amy5c1105n14": {
+  "source": "https://www.costco.ca/s?keyword=1628803",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.86,
+   "lum": 0.62,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amy5c1206n09": {
+  "source": "https://www.costco.ca/s?keyword=8122017",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.13,
+   "lum": 6.84,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amy5c1210n01": {
+  "source": "https://www.costco.ca/s?keyword=2184440",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.79,
+   "lum": 1.66,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amy5c1210n02": {
+  "source": "https://www.costco.ca/s?keyword=3385845",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 2.64,
+   "lum": 5.16,
+   "retouche": false
+  },
+  "verifier": []
+ },
+ "amy5c1210n08": {
+  "source": "https://www.costco.ca/s?keyword=1843108",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.71,
+   "lum": 0.91,
+   "retouche": true
+  },
+  "verifier": [
+   "fond presque pas retiré"
+  ]
+ },
+ "amy5c1210n14": {
+  "source": "https://www.costco.ca/s?keyword=1045021",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.68,
+   "lum": 2.55,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amy5c1219n06": {
+  "source": "https://www.costco.ca/s?keyword=9339999",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.8,
+   "lum": 4.84,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amy5c1219n16": {
+  "source": "https://www.costco.ca/s?keyword=1225435",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.3,
+   "lum": 5.39,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amy5c1219n22": {
+  "source": "https://www.costco.ca/s?keyword=2976710",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 4.54,
+   "lum": 11.86,
+   "retouche": false
+  },
+  "verifier": []
+ },
+ "amy5c1219n24": {
+  "source": "https://www.costco.ca/s?keyword=15206",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.61,
+   "lum": 1.29,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amy5c1219n26": {
+  "source": "https://www.costco.ca/s?keyword=5086",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.69,
+   "lum": 5.8,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amy5c1219n27": {
+  "source": "https://www.costco.ca/s?keyword=1527958",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.51,
+   "lum": 4.47,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amy5c1219n32": {
+  "source": "https://www.costco.ca/s?keyword=2422485",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 2.71,
+   "lum": 3.41,
+   "retouche": false
+  },
+  "verifier": []
+ },
+ "amy5c1219n35": {
+  "source": "https://www.costco.ca/s?keyword=401150",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.92,
+   "lum": 3.24,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amy5c1219n36": {
+  "source": "https://www.costco.ca/s?keyword=3301967",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.95,
+   "lum": 5.48,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amy5c1219n37": {
+  "source": "https://www.costco.ca/s?keyword=339054",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.91,
+   "lum": 3.59,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amy5c1219n38": {
+  "source": "https://www.costco.ca/s?keyword=2346830",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.66,
+   "lum": 3.03,
+   "retouche": true
+  },
+  "verifier": [
+   "fond presque pas retiré"
+  ]
+ },
+ "amwicosen9j8j": {
+  "source": "https://cdn.epiceries.ca/281039_cs_ml_primary_front_na_VOILA_f712d3cd9c61135daf1c8afbf1a299be04ccda4f.JPG",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 4.22,
+   "lum": 6.52,
+   "retouche": false
+  },
+  "verifier": []
+ },
+ "amwvngr39qp47": {
+  "source": "https://cdn.epiceries.ca/323103_EA_ml_primary_front_122324_VOILA_3c79d343e4e8e103897a7bd65e3540473f89d4e2.JPG",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.33,
+   "lum": 7.64,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwsonwoh4gba": {
+  "source": "https://cdn.epiceries.ca/033383650029_VOILA_88ada662fa650e598046369f1d9193bfb758afc4.JPG",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 3.8,
+   "lum": 16.59,
+   "retouche": false
+  },
+  "verifier": []
+ },
+ "amwvne3yvr34e": {
+  "source": "https://cdn.epiceries.ca/11280323510302.jpg",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.78,
+   "lum": 9.84,
+   "retouche": false
+  },
+  "verifier": []
+ },
+ "amwvne3xz4raw": {
+  "source": "https://cdn.epiceries.ca/15799006986270.jpg",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.35,
+   "lum": 2.26,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwickxb8mxfb": {
+  "source": "https://www.iga.ca/fr/produits/compliments-p%C3%A2tes-alimentaires-penne-rigate-900-g",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 4.5,
+   "lum": 18.72,
+   "retouche": false
+  },
+  "verifier": []
+ },
+ "amwickxbb844m": {
+  "source": "https://cdn.epiceries.ca/21121560001_enfr_front_1200.png",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.61,
+   "lum": 7.27,
+   "retouche": true
+  },
+  "verifier": [
+   "produit touche le bord (coupé ? main ?)"
+  ]
+ },
+ "amwicog1benlj": {
+  "source": "https://cdn.epiceries.ca/353726_EA_fr_front_na_032323_VS_VOILA_2167511b4f0c61cb6bb89d85d4e8b72b5f7c4aaa.JPG",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.3,
+   "lum": 0.98,
+   "retouche": true
+  },
+  "verifier": [
+   "produit touche le bord (coupé ? main ?)"
+  ]
+ },
+ "amwicoy0pouqf": {
+  "source": "https://cdn.epiceries.ca/1298979_EA_ml_primary_front_NA_041626_VOILA_ca2bdfba12954fb470b4e784a1ef48696b0aa321.JPG",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.05,
+   "lum": 4.74,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwie5m71mf1b": {
+  "source": "https://cdn.epiceries.ca/183906_EA_fr_na_front_na_052026_VOILA_7e02b01c0ce1f3064737fea9ace345e2c49566fc.JPG",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 2.74,
+   "lum": 6.24,
+   "retouche": false
+  },
+  "verifier": []
+ },
+ "amwie5m7pkmtg": {
+  "source": "https://cdn.epiceries.ca/472167_EA_ml_primary_front_NA_022924_VOILA_dac37c7aeb3ea99b51c64b64ae657095ecb98edf.JPG",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.36,
+   "lum": 2.56,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwied1xr9voh": {
+  "source": "https://www.iga.ca/products/cracker-barrel-signature-parmesan-shredded-cheese-250-g",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.53,
+   "lum": 1.96,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwie5m7a6iu2": {
+  "source": "https://cdn.epiceries.ca/20570507_fr_front_1200.png",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.49,
+   "lum": 0.5,
+   "retouche": true
+  },
+  "verifier": [
+   "produit touche le bord (coupé ? main ?)"
+  ]
+ },
+ "amwie88w954nb": {
+  "source": "https://www.iga.ca/products/green-giant-canned-corn-niblets-peaches---cream-341-ml",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.27,
+   "lum": 1.48,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwiefrxywv4t": {
+  "source": "https://cdn.epiceries.ca/13522506907678.jpg",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.57,
+   "lum": 7.25,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwie88w5g9a5": {
+  "source": "https://www.iga.ca/fr/produits/tostitos-salsa-douce-645-ml",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.32,
+   "lum": 3.75,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwie5m7g31yw": {
+  "source": "https://cdn.epiceries.ca/974878_EA_primary[1]_VOILA_255d91376a058518631854257f3c6553ff1ee549.JPG",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.28,
+   "lum": 2.23,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "a5": {
+  "source": "https://cdn.epiceries.ca/4011_7630_VOILA_f797057d9af6e67b0170dc374de8d716c1d63207.JPG",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.97,
+   "lum": 0.57,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwiefryaryd1": {
+  "source": "https://cdn.epiceries.ca/167142_EA_ml_primary_front_NA_040924_VOILA_54207d2ed45f8b6189841ad50f9bb1c3c6da774d.JPG",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.71,
+   "lum": 0.24,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwie88vy4d0w": {
+  "source": "https://cdn.epiceries.ca/1002146_KG_ml_primary_front_NA_VOILA_7a4f117130902a25ead3eb522ec2bd5f30c94978.JPG",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.08,
+   "lum": 3.27,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "a9": {
+  "source": "https://www.iga.ca/products/oikos-2--greek-yogurt-plain-750-g",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 8.9,
+   "lum": 15.8,
+   "retouche": false
+  },
+  "verifier": []
+ },
+ "amwse5jsvmuwi": {
+  "source": "https://cdn.epiceries.ca/4593_1_VOILA_fc6eec5dcce980e6c12d46a5d00a6b621c926799.JPG",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.34,
+   "lum": 4.84,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwie5m7jlf8b": {
+  "source": "https://pom.ca",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.58,
+   "lum": 3.7,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwiee7hj4fie": {
+  "source": "https://cdn.epiceries.ca/15738985611294.jpg",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.72,
+   "lum": 0.24,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwse24wuaa8q": {
+  "source": "https://cdn.epiceries.ca/1406493_EA_ml_primary_front_na_042526_VOILA_641254cbf73fad9134761f69d799a0ea522b23d7.JPG",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.43,
+   "lum": 7.17,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "a10": {
+  "source": "https://villaggio.ca",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 0.58,
+   "lum": 7.42,
+   "retouche": true
+  },
+  "verifier": []
+ },
+ "amwicottnxs2h": {
+  "source": "https://www.iga.ca/fr/produits/gogo-squeez-emballage-multiple-de-gourdes-de-compote-de-fruits-pomme-pomme-sans-sucre-ajout%C3%A9-22-x-90-g",
+  "date": "2026-12-27",
+  "couleur": {
+   "teinte": 1.66,
+   "lum": 6.69,
+   "retouche": true
+  },
+  "verifier": []
+ }
+}
