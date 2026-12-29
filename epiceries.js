@@ -7,7 +7,7 @@
 // =====================================================================
 import * as S from './store.js';
 import { $, $$, esc, argent, ouvrirModale, fermerModale, toast, nomBanniere, puce } from './ui.js';
-import { normaliser, analyserFormat, formatLisible } from './normalise.js';
+import { normaliser, analyserFormat, formatLisible, formatDuPaquet } from './normalise.js';
 import { remplacerPrixLus } from './envoi.js';
 import { changementsPrix, relevesTries, releveDePrix } from './historique-prix.js';
 import { MIN_RABAIS, rabaisDeLArticle, cyclesParBanniere, textesCycle } from './cycles.js';
@@ -162,11 +162,15 @@ export async function actualiserArticle(articleId, { force = false } = {}) {
       categorie ||= d.category;
       const enRabais = (d.prices || []).some((p) => p.discounted);
       const reguliers = enRabais ? (await pause(PAUSE_MS), await prixReguliers(d.id)) : {};
+      const freres = (d.prices || []).map((p) => p.size || d.size).filter(Boolean);
       for (const p of d.prices || []) {
         const ban = MAGASINS_EC[p.store];
         if (!ban) continue;
+        // v214 : format d'une seule unité (« 90g » pour 20 × 90 g) → celui de la fiche ; l'original reste dans formatSource
+        const brut = p.size || d.size || null;
+        const format = formatDuPaquet({ source: brut, fiche: a.format, uniteRef: a.uniteRef, prix: p.price, uniteSource: puDepuisEC(p.unitPrice), freres });
         nouveaux.push({ articleId, banniere: ban, offre: prixTexte(p.price), prixNum: p.price,
-          prixRegulier: p.discounted ? reguliers[p.store] || null : null, format: p.size || d.size || null,
+          prixRegulier: p.discounted ? reguliers[p.store] || null : null, format, ...(format !== brut ? { formatSource: brut } : {}),
           type: p.discounted ? 'circulaire' : 'regulier', fin: null, source: 'epiceries_ca', observeLe: (p.date || '').slice(0, 10),
           lienId: d.id, nomProduit: [d.brand, d.name].filter(Boolean).join(' '), uniteSource: puDepuisEC(p.unitPrice), url: d.url, lienMarchand: p.link });
       }
@@ -328,13 +332,15 @@ export async function afficherHistorique(article, zone) {
       for (const p of h.history || []) {
         const ban = MAGASINS_EC[p.store];
         if (!ban) continue;
-        let pu = normaliser(p.price, p.size || lien.size || article.format, article.uniteRef).prixUnitaire;
+        const fmtH = formatDuPaquet({ source: p.size || lien.size || null, fiche: article.format, uniteRef: article.uniteRef, prix: p.price, uniteSource: puDepuisEC(p.unitPrice),
+          freres: (h.history || []).map((x) => x.size).filter(Boolean) }) || article.format;
+        let pu = normaliser(p.price, fmtH, article.uniteRef).prixUnitaire;
         if (pu == null) { const u = puDepuisEC(p.unitPrice); if (u && u.unite === article.uniteRef) pu = u.pu; }
         if (pu != null) points.push({ ban, t: p.timestamp * 1000, pu, rabais: p.discounted, src: 'epiceries_ca', lien: lien.id });
         if (p.discounted) { const d = new Date(p.timestamp * 1000).toISOString().slice(0, 10); rabaisVus.push({ banniere: ban, debut: d, fin: new Date(p.timestamp * 1000 + 6 * 864e5).toISOString().slice(0, 10) }); }
         if (pu != null) {
           releves.push({ date: new Date(p.timestamp * 1000).toISOString().slice(0, 10), banniere: ban, cle: `${ban}|${lien.id}|enligne`, pu, rabais: !!p.discounted,
-            regulierPu: null, format: p.size || lien.size || article.format || null, aff: texteOffre(p.price), source: 'epiceries_ca' });
+            regulierPu: null, format: fmtH || null, aff: texteOffre(p.price), source: 'epiceries_ca' });
         }
       }
     } catch { /* ignoré */ }

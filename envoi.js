@@ -98,7 +98,8 @@ export function remplacerPrixLus(prix, articleId, nouveaux) {
   const ajouts = [];
   for (const n of nouveaux) {
     const deja = existants.get(clePrix(n));
-    if (deja) gardes.add(deja); else ajouts.push(n);
+    // v214 : même prix mais format corrigé (« 90g » → celui de la fiche) : le nouveau remplace l'ancien
+    if (deja && (deja.format || null) === (n.format || null)) gardes.add(deja); else ajouts.push(n);
   }
   return { prix: [...prix.filter((p) => !visePar(p) || gardes.has(p)), ...ajouts], ajoutes: ajouts.length };
 }

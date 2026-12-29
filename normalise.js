@@ -466,3 +466,34 @@ export function declarerUnitesCompte(unites) {
     if (k && !UNITES[k]) UNITES[k] = ['unite', 1];
   }
 }
+
+/**
+ * v214 — Format d'un prix d'épiceries.ca. La source donne parfois le format d'UNE unité d'un paquet (« 90g » pour
+ * 20 × 90 g, « 222ml » pour 6 × 222 mL, parfois décalé de 100 : « 2.22ml ») ou le poids d'un paquet compté (« 53g »
+ * pour 10 capsules). Rend alors le format de la fiche, seulement avec une preuve ; dans le doute, celui de la source.
+ * { source, fiche, uniteRef, prix (nombre), uniteSource ({ pu, unite } de la source), freres (formats du même produit ailleurs) }
+ */
+export function formatDuPaquet({ source, fiche, uniteRef, prix, uniteSource, freres = [] }) {
+  if (!source) return null;
+  const F = analyserFormat(fiche), S = analyserFormat(source);
+  if (!F || !S) return source;
+  const proche = (a, b, tol = 0.05) => a > 0 && b > 0 && Math.abs(a / b - 1) <= tol;
+  if (S.base === F.base) {
+    if (proche(S.total, F.total)) return source;
+    // Paquet de N : la source donne une unité (ou cette unité décalée de 100)
+    if (F.nbUnites > 1 && !S.nbUnites) { const u = F.total / F.nbUnites; if (proche(S.total, u) || proche(S.total * 100, u)) return fiche; }
+    // Le prix unitaire de la source correspond au format de la fiche, et pas au format qu'elle annonce (450 g n'est pas 500 g)
+    const q = prix > 0 && uniteSource?.pu > 0 && uniteSource.unite === F.base ? prix / uniteSource.pu : 0;
+    if (proche(q, F.total) && !proche(q, S.total, 0.25)) return fiche;
+    // Fiche au poids total : un autre magasin du même produit donne le paquet complet, fait de cette unité
+    if (!S.nbUnites && freres.some((x) => { const M = analyserFormat(x); return M?.nbUnites > 1 && M.base === F.base && proche(M.total, F.total) && proche(M.total / M.nbUnites, S.total); })) return fiche;
+    return source;
+  }
+  // Fiche comptée (10 capsules), source au poids du paquet (« 53g ») : seulement si le même produit est compté pareil ailleurs,
+  // ou si le prix à l'unité de la source donne ce compte
+  if (uniteRef === 'unite' && F.base === 'unite' && F.total > 1 && S.base !== 'unite' && !S.nbUnites) {
+    if (freres.some((x) => { const M = analyserFormat(x); return M?.base === 'unite' && M.total === F.total; })) return fiche;
+    if (prix > 0 && uniteSource?.pu > 0 && uniteSource.unite === 'unite' && proche(prix / uniteSource.pu, F.total)) return fiche;
+  }
+  return source;
+}
