@@ -88,10 +88,10 @@ export function echangeable(solde, cle) {
 }
 
 /**
- * Numéro de carte lu par la caméra ou tapé → ses chiffres seuls (6 à 20), ou null.
+ * Numéro de carte lu par la caméra ou tapé → ses chiffres seuls (6 à 30), ou null.
  * v216 : sert au formulaire « Ajouter une carte » et au lecteur de code-barres de la carte.
  */
 export function numeroCarte(texte) {
   const n = String(texte ?? '').replace(/[\s-]/g, '');
-  return /^\d{6,20}$/.test(n) ? n : null;
+  return /^\d{6,30}$/.test(n) ? n : null;
 }

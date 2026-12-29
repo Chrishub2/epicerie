@@ -154,14 +154,14 @@ function vueCartes(v) {
   brancherRetour(v);
   $('#cAjout', v).onclick = () => {
     const numero = numeroCarte($('#cNum', v).value);
-    if (!numero) { toast('Numéro : 6 à 20 chiffres'); return; }
+    if (!numero) { toast('Numéro : 6 à 30 chiffres'); return; }
     if (S.get().cartes.some((c) => c.programme === $('#cProg', v).value && c.numero === numero)) { toast('Cette carte est déjà là'); return; }
     S.maj((x) => x.cartes.push({ id: S.uid('c'), programme: $('#cProg', v).value, numero, titulaire: $('#cTit', v).value }));
   };
   // v216 : la caméra lit le code-barres de la carte (plastique ou écran de l'app du magasin) et remplit le numéro
   $('#cScan', v).onclick = async () => {
     const { lireCode } = await import('./scan.js');
-    const n = await lireCode('Scanner la carte', { valider: numeroCarte, aide: 'ou tape le numéro (6 à 20 chiffres)' });
+    const n = await lireCode('Scanner la carte', { valider: numeroCarte, aide: 'ou tape le numéro (6 à 30 chiffres)' });
     if (n) { $('#cNum', v).value = n; toast('Numéro lu : vérifie les 4 derniers chiffres, puis Ajouter'); }
   };
   $$('[data-c]', v).forEach((el) => {
