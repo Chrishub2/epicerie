@@ -147,16 +147,18 @@ async function demarrerCamera(video, surCode) {
 }
 
 /** Ouvre la caméra et rend le premier code-barres lu (ou tapé) ; null si on ferme la fenêtre. */
-export function lireCode(titre = 'Scanner un code-barres') {
+export function lireCode(titre = 'Scanner un code-barres', opts = {}) {
+  // v216 : opts.valider(texte) → code ou null, opts.aide = texte du champ (cartes de fidélité : 6 à 20 chiffres)
+  const valider = opts.valider || ((t) => { const c = String(t).replace(/\D/g, ''); return /^\d{8,14}$/.test(c) ? c : null; });
   return new Promise((ok) => {
     let fini = false;
     const fin = (code) => { if (fini) return; fini = true; arret?.(); arret = null; quandFermee(null); ok(code); };
     ouvrirModale(titre, `<video class="scan" id="video" playsinline muted></video>
       <p class="doux" id="etatScan">Démarrage de la caméra…</p>
-      <div class="rang" style="margin-top:8px"><input id="codeManuel" inputmode="numeric" placeholder="ou tape le code (8 à 14 chiffres)"><button class="btn sec" id="okCode">OK</button></div>`, async (c) => {
+      <div class="rang" style="margin-top:8px"><input id="codeManuel" inputmode="numeric" placeholder="${esc(opts.aide || 'ou tape le code (8 à 14 chiffres)')}"><button class="btn sec" id="okCode">OK</button></div>`, async (c) => {
       const traiter = (code) => {
-        code = String(code).replace(/\D/g, '');
-        if (!/^\d{8,14}$/.test(code)) { toast('Code invalide'); return; }
+        code = valider(code);
+        if (!code) { toast('Code invalide'); return; }
         bip(); fin(code);
       };
       $('#okCode', c).onclick = () => traiter($('#codeManuel', c).value);

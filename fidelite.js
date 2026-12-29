@@ -86,3 +86,12 @@ export function echangeable(solde, cle) {
   pts = Math.round(pts * 100) / 100;
   return { points: pts, dollars: Math.round(pts * p.valeurPoint * 100) / 100 };
 }
+
+/**
+ * Numéro de carte lu par la caméra ou tapé → ses chiffres seuls (6 à 20), ou null.
+ * v216 : sert au formulaire « Ajouter une carte » et au lecteur de code-barres de la carte.
+ */
+export function numeroCarte(texte) {
+  const n = String(texte ?? '').replace(/[\s-]/g, '');
+  return /^\d{6,20}$/.test(n) ? n : null;
+}

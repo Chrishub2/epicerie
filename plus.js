@@ -20,7 +20,7 @@ import { monterCirculaires, cleMontage, aRemonter } from './circulaires.js';
 import { listeAGarder } from './liste-recu.js';
 import { natureLigne, etatLigne, candidatsLignes, choixEvident, ressemblanceMutuelle, lignesIdentiques, listeDuRecu, articleListeDeLigne } from './lignes-recu.js';
 import { gtinVariantes, formatLisible } from './normalise.js';
-import { valeurPoints, echangeable, unite, programme as regleProgramme } from './fidelite.js';
+import { valeurPoints, echangeable, unite, numeroCarte, programme as regleProgramme } from './fidelite.js';
 import { lireOffres, lierOffres, fusionnerOffres, offresEnCours, resumeLecture } from './offres-perso.js';
 
 const JSBARCODE = 'https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js';
@@ -133,7 +133,7 @@ function brancherRetour(v) { $('#retour', v).onclick = () => { section = null; v
 // --- Cartes fidélité --------------------------------------------------
 function vueCartes(v) {
   const e = S.get();
-  v.innerHTML = retour() + `<p class="doux">Les numéros restent sur ce téléphone (et plus tard dans ta base privée). Aucun mot de passe. Les points se mettent à jour à partir de tes reçus ou d'une capture de l'app du magasin.</p>`
+  v.innerHTML = retour() + `<p class="doux">Les numéros vont seulement dans ta base privée. Aucun mot de passe. Les points se mettent à jour à partir de tes reçus ou d'une capture de l'app du magasin.</p>`
     + e.cartes.map((c) => {
       const solde = e.points.filter((p) => p.carteId === c.id).sort((a, b) => b.date.localeCompare(a.date))[0];
       const val = solde ? valeurPoints(solde.solde, c.programme) : null;
@@ -148,14 +148,21 @@ function vueCartes(v) {
     }).join('')
     + `<div class="carte"><h2>Ajouter une carte</h2>
       <div class="champ"><select id="cProg">${Object.entries(PROGRAMMES).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select></div>
-      <div class="champ"><input id="cNum" inputmode="numeric" placeholder="Numéro de carte" autocomplete="off"></div>
+      <div class="champ rang" style="gap:8px"><input id="cNum" class="grandir" inputmode="numeric" placeholder="Numéro de carte" autocomplete="off"><button class="btn sec" id="cScan" type="button">▥ Scanner la carte</button></div>
       <div class="champ"><select id="cTit">${e.membres.map((m) => `<option>${esc(m)}</option>`).join('')}</select></div>
       <button class="btn" id="cAjout">Ajouter</button></div>`;
   brancherRetour(v);
   $('#cAjout', v).onclick = () => {
-    const numero = $('#cNum', v).value.replace(/\s/g, '');
-    if (!/^\d{6,20}$/.test(numero)) { toast('Numéro : 6 à 20 chiffres'); return; }
+    const numero = numeroCarte($('#cNum', v).value);
+    if (!numero) { toast('Numéro : 6 à 20 chiffres'); return; }
+    if (S.get().cartes.some((c) => c.programme === $('#cProg', v).value && c.numero === numero)) { toast('Cette carte est déjà là'); return; }
     S.maj((x) => x.cartes.push({ id: S.uid('c'), programme: $('#cProg', v).value, numero, titulaire: $('#cTit', v).value }));
+  };
+  // v216 : la caméra lit le code-barres de la carte (plastique ou écran de l'app du magasin) et remplit le numéro
+  $('#cScan', v).onclick = async () => {
+    const { lireCode } = await import('./scan.js');
+    const n = await lireCode('Scanner la carte', { valider: numeroCarte, aide: 'ou tape le numéro (6 à 20 chiffres)' });
+    if (n) { $('#cNum', v).value = n; toast('Numéro lu : vérifie les 4 derniers chiffres, puis Ajouter'); }
   };
   $$('[data-c]', v).forEach((el) => {
     const c = e.cartes.find((x) => x.id === el.dataset.c);
