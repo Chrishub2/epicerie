@@ -3,7 +3,7 @@
 // économies mois par mois, produits dont le prix a bougé.
 // Module pur : testé par tests/suivi.test.mjs. L'écran est dans vue-suivi.js.
 // =====================================================================
-import { dateDuPrix, etatPrix } from './rabais.js';
+import { dateDuPrix, etatPrix, finRabais } from './rabais.js';
 import { economiesMois } from './bilan.js';
 import { changementsPrix, releveDePrix } from './historique-prix.js';
 
@@ -59,7 +59,13 @@ export function controleSemaine(prix, articles, controles, auj, n = CONTROLE_PAR
   // v215 (Chris, 29 déc. 2026 : « ça dit Jambon ! format ? marque ? ») : un prix sans le nom du produit du magasin ou sans
   // format ne peut pas être vérifié en magasin ; il passe après tous les autres. Un prix « à vérifier » ou un rabais déjà fini n'est jamais tiré.
   const verifiable = (p) => (String(p.nomProduit || '').trim() && String(p.format || '').trim() ? 0 : 1);
-  const candidats = (prix || []).filter((p) => p?.id && p.banniere && !p.annule && !p.aVerifier && !(p.fin && String(p.fin).slice(0, 10) < auj) && connus.has(p.articleId) && etatPrix(p, auj) === 'courant')
+  // Un rabais sans date de fin dure 7 jours (finRabais, même règle que la liste) ; un prix remplacé par un relevé plus
+  // récent de la même source (même produit, magasin et variante) n'est plus à contrôler.
+  const cle = (p) => [p.articleId, p.banniere, p.varianteId || '', p.source || '', p.lienId || ''].join('|');
+  const bons = (prix || []).filter((p) => p?.id && p.banniere && !p.annule && !p.aVerifier && connus.has(p.articleId) && etatPrix(p, auj) === 'courant');
+  const dernier = new Map();
+  for (const p of bons) { const d = dateDuPrix(p) || ''; if (d > (dernier.get(cle(p)) || '')) dernier.set(cle(p), d); }
+  const candidats = bons.filter((p) => { const f = finRabais(p); return !(f && String(f).slice(0, 10) < auj) && (dateDuPrix(p) || '') >= (dernier.get(cle(p)) || ''); })
     .map((p) => ({ p, v: verifiable(p), h: hachage(`${semaine}|${p.id}`) })).sort((a, b) => a.v - b.v || a.h - b.h || String(a.p.id).localeCompare(String(b.p.id)));
   const aFaire = [];
   for (const { p } of candidats) {

@@ -35,9 +35,11 @@ export const PROGRAMMES_FIDELITE = {
     source: 'iga.ca — conditions Scène+ ; reçu IGA de Chris', verifieLe: '2026-12-14',
   },
   metro_moi: {
-    nom: 'Moi', bannieres: ['metro', 'super_c', 'jean_coutu'],   // v217 : bannières vérifiées le 2026-12-29 (metro.ca/modalites-programme, jeancoutu.com/magasiner/programme-moi) ; valeur du point pas encore au registre
-    valeurPoint: null, echange: null, pointsDeBase: null,
-    source: null, verifieLe: null,
+    nom: 'Moi', bannieres: ['metro', 'super_c', 'jean_coutu'],   // v217 : bannières vérifiées le 2026-12-29
+    // 125 points = 1 $, dès 500 points, par tranches de 125 ; au plus 500 $ par jour (62 500 points) et 200 $ par transaction.
+    // Points de base : 1 par dollar chez Metro et Jean Coutu, aucun chez Super C → null (varie selon la bannière).
+    valeurPoint: 0.008, echange: { minimum: 500, tranche: 125, maxParJour: 62500 }, pointsDeBase: null,
+    source: 'metro.ca/modalites-programme (articles 15 et 16) ; programmemoi.ca/modalites-programme/accumulation', verifieLe: '2026-12-29',
   },
   familiplus: {
     nom: 'Familiplus', bannieres: ['familiprix_extra', 'familiprix_clinique'], unite: 'pts',

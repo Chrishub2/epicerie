@@ -117,14 +117,15 @@ export function bilanPoints(recus, cartes = [], depuis = '') {
 // Le texte est dans les conditions de l'offre ; on en tire le nombre de points, le minimum d'achat et la valeur en dollars.
 // La valeur est celle ÉCRITE dans l'offre (« valeur 50 ¢ », « 2 $ remise en points ») ; sinon le taux officiel du programme :
 //  - Scène+ : 1 000 points = 10 $ (iga.ca, conditions du programme ; confirmé par un reçu de Chris) ;
-//  - PC Optimum : 1 000 points = 1 $ (règle déjà approuvée, agents/donnees_flipp.py).
-// Metro & moi et les autres : aucune valeur tant qu'aucune règle n'est approuvée (rien de deviné).
+//  - PC Optimum : 1 000 points = 1 $ (règle déjà approuvée, agents/donnees_flipp.py) ;
+//  - Moi (Metro, Super C, Jean Coutu) : 125 points = 1 $ (metro.ca, modalités du programme, lues le 2026-12-29).
+// Un programme absent du registre : aucune valeur (rien de deviné).
 // Ces points sont un crédit pour un achat futur : ils ne sont JAMAIS retirés du prix comparé.
 // =====================================================================
 import { PROGRAMME_DE_BANNIERE } from './normalise.js';
 import { PROGRAMMES_FIDELITE, valeurPoint } from './fidelite.js';
 
-/** Taux vérifiés, tirés du registre (app/fidelite.js) : { scene_plus: 0.01, pc_optimum: 0.001 }. */
+/** Taux vérifiés, tirés du registre (app/fidelite.js) : { scene_plus: 0.01, pc_optimum: 0.001, metro_moi: 0.008… }. */
 export const VALEUR_POINT_OFFICIELLE = Object.fromEntries(Object.entries(PROGRAMMES_FIDELITE)
   .filter(([, p]) => p.valeurPoint != null).map(([k, p]) => [k, p.valeurPoint]));
 const NOM_COURT = Object.fromEntries(Object.entries(PROGRAMMES_FIDELITE).map(([k, p]) => [k, p.nom]));
