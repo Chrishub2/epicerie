@@ -402,6 +402,36 @@ export function prixRegulierLigne(l, mode) {
   return Math.round(((net + rabais) / (num(l.quantite) || 1)) * 100) / 100;
 }
 
+// v212 — Magasin d'un reçu. Avant : le premier magasin de la bannière quand la ville n'était pas lue telle quelle
+// (96 prix de Mont-Saint-Hilaire notés à Beloeil, parce que le reçu imprime « St-Hilaire »).
+const lieuSimple = (s) => ` ${String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim()} `
+  .replace(/ ste /g, ' sainte ').replace(/ st /g, ' saint ');
+const chiffresTel = (s) => String(s || '').replace(/\D/g, '').slice(-10);
+const secteurPostal = (s) => /\b([a-z]\d[a-z])\s?\d[a-z]\d\b/i.exec(String(s || ''))?.[1].toUpperCase() || null;
+const villeMagasin = (m) => m.ville || /([^,]+),\s*(?:QC|Qu[ée]bec)\b/i.exec(m.adresse || '')?.[1] || '';
+
+/**
+ * Le magasin de ta liste où ce reçu a été fait : téléphone, puis ville imprimée, puis secteur postal.
+ * null dans le doute (aucun indice, ou plusieurs magasins possibles) : jamais le premier de la bannière.
+ */
+export function magasinDuRecu(magasins, r) {
+  const ici = (magasins || []).filter((m) => m.banniere === r?.banniere && !m.retire);
+  const seul = (l) => (l.length === 1 ? l[0] : null);
+  const tel = chiffresTel(r?.telephone);
+  const parTel = tel.length === 10 ? seul(ici.filter((m) => chiffresTel(m.telephone) === tel)) : null;
+  if (parTel) return parTel;
+  const texte = lieuSimple(`${r?.magasin || ''} ${r?.adresse || ''}`);
+  // « Mont-Saint-Hilaire » s'imprime souvent « St-Hilaire »
+  const parVille = ici.map((m) => ({ m, v: lieuSimple(villeMagasin(m)).replace(/^ mont (?=saint)/, ' ') }))
+    .filter((x) => x.v.trim() && texte.includes(x.v));
+  if (parVille.length) { const max = Math.max(...parVille.map((x) => x.v.length)); return seul(parVille.filter((x) => x.v.length === max).map((x) => x.m)); }
+  const fsa = secteurPostal(r?.adresse);
+  return fsa ? seul(ici.filter((m) => (secteurPostal(m.adresse) || m.codePostal) === fsa)) : null;
+}
+
+/** Magasin d'un prix : `magasinCorrige` (ajouté après coup, l'historique des prix ne se réécrit pas) passe devant. */
+export const magasinDuPrix = (p) => p?.magasinCorrige || p?.magasinId || null;
+
 /** Écart en dollars d'une ligne comparée : (payé − prévu) × quantité (ou × poids pour un prix au kg). 0 sans comparaison. */
 export function ecartVerdict(l) {
   const vd = l?.verdict;

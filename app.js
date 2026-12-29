@@ -38,6 +38,7 @@ import { ouvrirListeManuscrite, photoEnMagasin, identifierArticle, remplacerArti
 import { ajouterTache, traiterFile, nbEnAttente } from './attente.js';
 import { htmlVerdictListe, htmlDernierAchat, htmlAchats } from './recu.js';
 import { absenceASignaler } from './liste-recu.js';
+import { magasinDuPrix } from './lignes-recu.js';
 import * as P from './produits.js';
 import { jourQuebec } from './couverture-circulaires.js';
 import { aRelier, appliquerFamilles, rattacher } from './rattacher.js';
@@ -3171,7 +3172,7 @@ function ficheMagasin(id) {
   const m = e.magasins.find((x) => x.id === id);
   if (!m) return;
   const rp = e.rabaisPerso.filter((r) => r.magasinId === m.id);
-  const nbPrix = e.prix.filter((p) => p.magasinId === m.id).length;
+  const nbPrix = e.prix.filter((p) => magasinDuPrix(p) === m.id).length;
   ouvrirModale(m.nom, `
     <div style="margin-bottom:10px">${logoMagasin(m)}</div>
     <div class="champ"><label>Adresse</label><input id="mfAdr" value="${esc(m.adresse || '')}" placeholder="Adresse"></div>

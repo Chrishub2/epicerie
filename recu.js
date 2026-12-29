@@ -6,7 +6,7 @@
 // rien n'est inventé (une ligne non reconnue reste « non reliée »).
 // =====================================================================
 import * as S from './store.js';
-import { esc, argent, nomBanniere, offresArticle, logo } from './ui.js';
+import { esc, argent, nomBanniere, offresArticle, memeFormat, logo } from './ui.js';
 import { gtinVariantes, chiffreControle, analyserFormat, formatLisible, normaliser } from './normalise.js';
 import * as P from './produits.js';
 import { BANNIERES } from './demo-data.js';
@@ -49,7 +49,7 @@ export function htmlNotesLigne(etat, r, l) {
 }
 
 import { modeRabais, prixParArticle, offreLigne, estPese, pesee, nbArticles, cibleLignes, natureLigne, consignes, reporterAssociations, etatLigne,
-  texteFiche, indexBase, achatsDuProduit, resumeAchats, soustrait, scoresAssociation, decisionAssociation, listeDuRecu, articleListeDeLigne, prixRegulierLigne, ecartVerdict, bilanVerdicts } from './lignes-recu.js';
+  texteFiche, indexBase, achatsDuProduit, resumeAchats, soustrait, scoresAssociation, decisionAssociation, listeDuRecu, articleListeDeLigne, prixRegulierLigne, ecartVerdict, bilanVerdicts, magasinDuRecu } from './lignes-recu.js';
 
 const TOLERANCE = 0.02; // $ : en deçà, c'est le bon prix
 
@@ -57,15 +57,18 @@ const TOLERANCE = 0.02; // $ : en deçà, c'est le bon prix
  * Prix affiché dans l'app AVANT l'achat (on ignore les prix venant des reçus) :
  * celui de la bannière du reçu si on l'a, sinon le meilleur ailleurs.
  */
-function prixAttendu(a, banniere, varianteId) {
-  const toutes = offresArticle(a).filter((o) => o.source !== 'recu' && !o.perso && o.pu != null);
+function prixAttendu(a, banniere, varianteId, format = null) {
+  const utiles = (l) => l.filter((o) => o.source !== 'recu' && !o.perso && o.pu != null);
+  // v212 : le même format à cette bannière d'abord (un 2 L en circulaire cachait le 4 L acheté)
+  const exact = format ? utiles(offresArticle(a, { formatVoulu: format })).filter((o) => o.banniere === banniere && (!varianteId || o.varianteId === varianteId)) : [];
+  const toutes = exact.length ? exact : utiles(offresArticle(a));
   // La même marque/format d'abord ; sinon une autre, comparée seulement au kg / L (pas « par article »)
   const memes = varianteId ? toutes.filter((o) => o.varianteId === varianteId) : toutes;
   const autreVariante = !memes.length && !!varianteId;
   const offres = memes.length ? memes : toutes;
   const ici = offres.filter((o) => o.banniere === banniere).sort((x, y) => x.pu - y.pu)[0];
   const o = ici || offres[0];
-  return o ? { pu: o.pu, uniteRef: o.uniteRef, prixArticle: autreVariante ? null : o.prixArticle, format: o.format || null, banniere: o.banniere, offre: o.offre, type: o.type,
+  return o ? { pu: o.pu, uniteRef: o.uniteRef, prixArticle: autreVariante ? null : o.prixArticle, prixFormat: o.prixArticle, format: o.format || null, banniere: o.banniere, offre: o.offre, type: o.type,
     fin: o.fin || null, source: o.source, observeLe: o.observeLe || null, ailleurs: !ici, autreVariante, produitAffiche: o.produitOffre || '',
     preuve: preuveDe(o) } : null;
 }
@@ -122,7 +125,8 @@ function comparerPrix(l, ar, att, r, mode = modeRabais(r)) {
   const base = { recuId: r.id, date, banniere: r.banniere, offrePayee: offre, explicationIA: l.explicationPrix || null };
   if (!offre) return { ...base, statut: 'inconnu' };
   const np = normaliser(offre, ar.format, ar.uniteRef);
-  let paye = null, attendu = null, unite = '';
+  let paye = null, attendu = null, unite = '', ramene = false;
+  const fAchat = analyserFormat(ar.format), fVu = analyserFormat(att?.format);
   if (att && estPese(l)) {
     // Produit pesé : TOUJOURS au kg, quelle que soit l'unité de la fiche (« Poires » comptées à l'unité, 22 nov. 2026 :
     // le total 5,07 $ pour 1,155 kg était comparé à 3,49 $ « l'article »). Pas de prix au poids affiché → pas comparable.
@@ -135,6 +139,9 @@ function comparerPrix(l, ar, att, r, mode = modeRabais(r)) {
     }
     const pk = auKg(offre), ak = attenduAuKg(att);
     if (pk != null && ak != null) { paye = pk; attendu = ak; unite = '/kg'; }
+  } else if (att && att.prixFormat != null && fAchat && fVu && fAchat.base === fVu.base && !memeFormat(ar.format, att.format)) {
+    // v212 : autre format → prix affiché ramené au format acheté (4,79 $ les 2 L = 9,58 $ les 4 L) ; l'écart reste en dollars par article
+    paye = prixParArticle(l, mode); attendu = Math.round(att.prixFormat * fAchat.total / fVu.total * 100) / 100; ramene = true;
   } else if (att && att.prixArticle != null) {               // à l'unité : prix d'un article
     paye = prixParArticle(l, mode); attendu = att.prixArticle;
   } else if (att && np.prixUnitaire != null) {               // sinon : au kg / L / unité
@@ -147,11 +154,17 @@ function comparerPrix(l, ar, att, r, mode = modeRabais(r)) {
       : 'Aucun prix n\'était affiché dans l\'app pour comparer.';
     return { ...base, statut: 'inconnu', paye: p, explication: [pourquoi] };
   }
+  // Règle « prix démesuré » (×2,5) : un format de fiche est sans doute faux ; on ne chiffre pas d'écart, on le signale
+  if (!unite && attendu > 0 && (paye / attendu > 2.5 || attendu / paye > 2.5)) {
+    return { ...base, statut: 'inconnu', paye, offreAffichee: att.offre, banniereAffichee: att.banniere, preuve: att.preuve || null,
+      explication: [`Écart trop grand pour être comparé (${argent(paye)} payé, ${argent(attendu)} prévu) : le format de la fiche ou du prix affiché est à vérifier.`] };
+  }
   const ecart = paye - attendu;
   const statut = Math.abs(ecart) <= TOLERANCE ? 'ok' : ecart < 0 ? 'moins' : 'plus';
   const raisons = [];
+  if (ramene) raisons.push(`Prix affiché pour ${formatLisible(att.format)} (${argent(att.prixFormat)}), ramené à ton format de ${formatLisible(ar.format)}.`);
   if (statut !== 'ok') {
-    if (att.autreVariante) raisons.push(`Aucun prix connu pour cette marque/format : comparé au ${unite.replace('/', '') || 'prix unitaire'} avec ${att.produitAffiche || 'une autre marque/format'}.`);
+    if (att.autreVariante && !ramene) raisons.push(`Aucun prix connu pour cette marque/format : comparé au ${unite.replace('/', '') || 'prix unitaire'} avec ${att.produitAffiche || 'une autre marque/format'}.`);
     if (att.ailleurs) raisons.push(`Le prix affiché vient de ${nomBanniere(att.banniere)}, pas de ${nomBanniere(r.banniere)}.`);
     if (att.type === 'circulaire' && att.fin && att.fin < date) raisons.push(`Le rabais affiché se terminait le ${att.fin}.`);
     else if (att.type === 'circulaire' && statut === 'plus') raisons.push('Le prix affiché était un prix en rabais : il n\'a peut-être pas été appliqué à la caisse.');
@@ -160,7 +173,7 @@ function comparerPrix(l, ar, att, r, mode = modeRabais(r)) {
     if (l.rabais) raisons.push(`Un rabais de ${argent(l.rabais)} a été appliqué à la caisse${mode === 'net' ? ' (déjà déduit du prix imprimé)' : ''}.`);
     if (att.source === 'epiceries_ca') raisons.push('Le prix affiché vient d\'épiceries.ca (en ligne) : il peut différer de ta succursale.');
     if (att.source === 'demo') raisons.push('Le prix affiché était un prix de démonstration.');
-    if (statut === 'plus' && !att.ailleurs) raisons.push('Si le prix à la caisse dépasse le prix affiché en magasin, la Politique d\'exactitude des prix s\'applique : article gratuit jusqu\'à 15 $, sinon 15 $ de rabais. Garde ton reçu.');
+    if (statut === 'plus' && !att.ailleurs && !ramene) raisons.push('Si le prix à la caisse dépasse le prix affiché en magasin, la Politique d\'exactitude des prix s\'applique : article gratuit jusqu\'à 15 $, sinon 15 $ de rabais. Garde ton reçu.');
   }
   return { ...base, statut, paye, attendu, ecart, unite, offreAffichee: att.offre, banniereAffichee: att.banniere, preuve: att.preuve || null, explication: raisons };
 }
@@ -430,8 +443,7 @@ export async function appliquerRecu(recuId, etat = () => {}, opts = {}) {
   const e = S.get();
   const r = (e.recus || []).find((x) => x.id === recuId);
   if (!r || (r.applique && r.bilan?.relies && !opts.force)) return null; // déjà appliqué avec succès
-  const mag = e.magasins.find((m) => m.banniere === r.banniere && r.magasin && simple(r.magasin).includes(simple(m.nom).split(' ').pop()))
-    || e.magasins.find((m) => m.banniere === r.banniere);
+  const mag = magasinDuRecu(e.magasins, r); // null dans le doute (v212)
   const date = r.date || r.cree.slice(0, 10);
   const bilan = { relies: 0, coches: 0, prix: 0, completes: 0, nonRelies: 0, bonPrix: 0, ecarts: 0, horsProduits: 0, absents: 0 };
   // Lien avec la liste, choisi à l'enregistrement : { mode: 'panier', ids } = ce reçu correspond au panier ;
@@ -541,7 +553,7 @@ export async function appliquerRecu(recuId, etat = () => {}, opts = {}) {
     // Prix payé comparé au prix affiché de la MÊME marque/format (son format à elle), avant d'ajouter le prix payé
     const vChoisie = choixV.variante;
     const formatAchat = vChoisie?.format || choixV.nouvelle?.format || artNow.format;
-    const verdict = comparerPrix(l, { ...artNow, format: formatAchat }, prixAttendu(artNow, r.banniere, vChoisie?.id || (choixV.nouvelle ? 'nouvelle' : null)), r, mode);
+    const verdict = comparerPrix(l, { ...artNow, format: formatAchat }, prixAttendu(artNow, r.banniere, vChoisie?.id || (choixV.nouvelle ? 'nouvelle' : null), formatAchat), r, mode);
     if (verdict.statut === 'ok' || verdict.statut === 'moins') bilan.bonPrix++;
     if (verdict.statut === 'plus') bilan.ecarts++;
     // Pas de code-barres ni sur la facture ni dans la fiche : recherche en ligne (sinon mention dans la fiche)

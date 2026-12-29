@@ -263,7 +263,13 @@ function prixDeLArticle(e, id) {
   return indexPrix.parArticle.get(id) || [];
 }
 
-export function offresArticle(article, { avecAnciens = false } = {}) {
+/** Deux formats de même contenu, à 5 % près (« 4 L » et « 4000 ml »). */
+export function memeFormat(a, b) {
+  const x = analyserFormat(a), y = analyserFormat(b);
+  return !!x && !!y && x.base === y.base && Math.abs(x.total - y.total) <= 0.05 * Math.max(x.total, y.total);
+}
+
+export function offresArticle(article, { avecAnciens = false, formatVoulu = null } = {}) {
   const e = get();
   // Fiche générique (niveau 1 ou 2, recherche-niveaux-v2) : ses offres sont celles de ses fiches dessous,
   // comparées au kg / L, rabais inclus ; le produit exact derrière chaque prix est nommé.
@@ -301,6 +307,7 @@ export function offresArticle(article, { avecAnciens = false } = {}) {
     if (v?.retiree) continue;
     // Format du prix, sinon celui de SA variante (pas celui de la fiche : 2 kg ≠ 900 g)
     const fmt = p.format || v?.format || article.format;
+    if (formatVoulu && !memeFormat(fmt, formatVoulu)) continue;   // v212 : reçu, prix du même format seulement
     let n = normaliser(p.offre, fmt, article.uniteRef);
     // Produit compté à l'unité : poids ou volume du contenant (sert à comparer des casseaux de 255 g et de 680 g)
     const fc = article.uniteRef === 'unite' ? analyserFormat(fmt) : null;
