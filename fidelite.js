@@ -35,7 +35,7 @@ export const PROGRAMMES_FIDELITE = {
     source: 'iga.ca — conditions Scène+ ; reçu IGA de Chris', verifieLe: '2026-12-14',
   },
   metro_moi: {
-    nom: 'Moi', bannieres: ['metro', 'super_c'],
+    nom: 'Moi', bannieres: ['metro', 'super_c', 'jean_coutu'],   // v217 : bannières vérifiées le 2026-12-29 (metro.ca/modalites-programme, jeancoutu.com/magasiner/programme-moi) ; valeur du point pas encore au registre
     valeurPoint: null, echange: null, pointsDeBase: null,
     source: null, verifieLe: null,
   },

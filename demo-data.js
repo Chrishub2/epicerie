@@ -37,7 +37,7 @@ export const BANNIERES_MAGASIN = Object.keys(BANNIERES).filter((k) => !BANNIERES
 
 export const PROGRAMMES = {
   pc_optimum: 'PC Optimum (Maxi, Provigo)',
-  metro_moi: 'Metro & moi (Metro, Super C)',
+  metro_moi: 'Moi (Metro, Super C, Jean Coutu)',
   scene_plus: 'Scène+ (IGA)',
   jean_coutu: 'Jean Coutu',
   costco: 'Costco (abonnement)',

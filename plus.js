@@ -147,7 +147,7 @@ function vueCartes(v) {
           <button class="btn sec" data-solde>Mettre à jour les points</button><button class="btn danger" data-sup>Retirer</button></div></div>`;
     }).join('')
     + `<div class="carte"><h2>Ajouter une carte</h2>
-      <div class="champ"><select id="cProg">${Object.entries(PROGRAMMES).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select></div>
+      <div class="champ"><select id="cProg">${Object.entries(PROGRAMMES).filter(([k]) => k !== 'jean_coutu').map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select></div>
       <div class="champ rang" style="gap:8px"><input id="cNum" class="grandir" inputmode="numeric" placeholder="Numéro de carte" autocomplete="off"><button class="btn sec" id="cScan" type="button">▥ Scanner la carte</button></div>
       <div class="champ"><select id="cTit">${e.membres.map((m) => `<option>${esc(m)}</option>`).join('')}</select></div>
       <button class="btn" id="cAjout">Ajouter</button></div>`;
