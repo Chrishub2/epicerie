@@ -56,8 +56,11 @@ export function controleSemaine(prix, articles, controles, auj, n = CONTROLE_PAR
   const faits = (controles || []).filter((c) => c.semaine === semaine);
   const pris = new Set(faits.map((c) => c.articleId));
   const connus = new Set((articles || []).map((a) => a.id));
-  const candidats = (prix || []).filter((p) => p?.id && p.banniere && !p.annule && connus.has(p.articleId) && etatPrix(p, auj) === 'courant')
-    .map((p) => ({ p, h: hachage(`${semaine}|${p.id}`) })).sort((a, b) => a.h - b.h || String(a.p.id).localeCompare(String(b.p.id)));
+  // v215 (Chris, 29 déc. 2026 : « ça dit Jambon ! format ? marque ? ») : un prix sans le nom du produit du magasin ou sans
+  // format ne peut pas être vérifié en magasin ; il passe après tous les autres. Un prix « à vérifier » ou un rabais déjà fini n'est jamais tiré.
+  const verifiable = (p) => (String(p.nomProduit || '').trim() && String(p.format || '').trim() ? 0 : 1);
+  const candidats = (prix || []).filter((p) => p?.id && p.banniere && !p.annule && !p.aVerifier && !(p.fin && String(p.fin).slice(0, 10) < auj) && connus.has(p.articleId) && etatPrix(p, auj) === 'courant')
+    .map((p) => ({ p, v: verifiable(p), h: hachage(`${semaine}|${p.id}`) })).sort((a, b) => a.v - b.v || a.h - b.h || String(a.p.id).localeCompare(String(b.p.id)));
   const aFaire = [];
   for (const { p } of candidats) {
     if (faits.length + aFaire.length >= n) break;

@@ -141,10 +141,17 @@ function htmlControle(e, auj) {
     <div class="doux">${puce(x.banniere)}${esc(nomBanniere(x.banniere))} · attendu ${esc(x.attendu || '')}${x.prixVu ? ` · vu ${esc(x.prixVu)}` : ''}</div></span>
     <span class="pastille ${x.verdict === 'exact' ? 'vert' : 'rouge'}">${x.verdict === 'exact' ? '✓ exact' : '✗ différent'}</span>
     <button class="btn sec" data-ctl-annuler="${esc(x.id)}" title="Annuler cette réponse" aria-label="Annuler cette réponse" style="padding:4px 8px">↺</button></div>`;
-  const aFaire = (p) => `<div class="rang" style="padding:6px 0;border-bottom:1px solid var(--ligne)"><span class="grandir" style="min-width:0"><b>${esc(nomDe(p.articleId))}</b>
-    <div class="doux">${puce(p.banniere)}${esc(nomBanniere(p.banniere))} · <b>${esc(typeof p.offre === 'number' ? argent(p.offre) : String(p.offre ?? ''))}</b>${p.format ? ` · ${esc(formatLisible(p.format) || p.format)}` : ''}${estRabaisPrix(p) ? ' · rabais' : ''}</div></span>
-    <button class="btn" data-ctl="${esc(p.id)}" data-v="exact" style="padding:4px 10px">✓ Exact</button>
-    <button class="btn sec" data-ctl="${esc(p.id)}" data-v="inexact" style="padding:4px 10px">✗ Différent</button></div>`;
+  // v215 : le produit tel que le magasin le nomme, son format, d'où vient le prix et jusqu'à quand ; la fiche en dessous
+  const origine = (p) => (p.source === 'circulaire' ? `circulaire${p.fin ? `, jusqu'au ${jourCourt(p.fin)}` : ''}`
+    : p.source === 'recu' ? `ton reçu${p.observeLe ? ` du ${jourCourt(p.observeLe)}` : ''}`
+    : `prix en ligne${p.observeLe ? `, vu le ${jourCourt(p.observeLe)}` : ''}${p.fin ? `, jusqu'au ${jourCourt(p.fin)}` : ''}`);
+  const page = (p) => { const u = String(p.lienMarchand || ''); return /^https:\/\//.test(u) ? ` · <a href="${esc(u)}" target="_blank" rel="noopener noreferrer">voir la page</a>` : ''; };
+  const aFaire = (p) => { const fiche = nomDe(p.articleId), nom = String(p.nomProduit || '').trim(); return `<div style="padding:8px 0;border-bottom:1px solid var(--ligne)">
+    <b>${esc(nom || fiche)}</b>${p.format ? ` <span class="doux">· ${esc(formatLisible(p.format) || p.format)}</span>` : ''}
+    <div class="doux">${puce(p.banniere)}${esc(nomBanniere(p.banniere))} · <b>${esc(typeof p.offre === 'number' ? argent(p.offre) : String(p.offre ?? ''))}</b>${estRabaisPrix(p) ? ' · rabais' : ''} · ${esc(origine(p))}${page(p)}</div>
+    ${nom ? `<div class="doux">Ta fiche : ${esc(fiche)}</div>` : ''}
+    <div class="rang" style="gap:8px;margin-top:6px"><button class="btn" data-ctl="${esc(p.id)}" data-v="exact" style="padding:4px 10px">✓ Exact</button>
+    <button class="btn sec" data-ctl="${esc(p.id)}" data-v="inexact" style="padding:4px 10px">✗ Différent</button></div></div>`; };
   const etat = (b, lib) => (b.n ? `${lib} : <b>${b.exacts} exacts sur ${b.n}</b> (${String(b.pct).replace('.', ',')} %) <span class="pastille ${b.pct >= CIBLE_CONTROLE ? 'vert' : 'ambre'}">cible ${CIBLE_CONTROLE} %</span>` : '');
   return carte('✅ Contrôle de la semaine', `<p class="doux" style="margin:0 0 6px">${CONTROLE_PAR_SEMAINE} prix tirés au hasard chaque semaine (semaine du ${esc(jourCourt(c.semaine))}). En magasin ou sur le site du magasin, dis si le prix affiché est le bon.</p>
     ${c.faits.map(fait).join('')}${c.aFaire.map(aFaire).join('')}
@@ -187,7 +194,7 @@ export function vueSuivi(v, entete, brancher) {
       prixVu = r.trim().slice(0, 40);
     }
     const a = S.get().articles.find((x) => x.id === p.articleId);
-    S.maj((x) => { (x.controles ||= []).push({ id: S.uid('ct'), semaine: controleSemaine([], [], [], auj).semaine, date: auj, prixId: p.id, articleId: p.articleId, nom: a?.nom || '',
+    S.maj((x) => { (x.controles ||= []).push({ id: S.uid('ct'), semaine: controleSemaine([], [], [], auj).semaine, date: auj, prixId: p.id, articleId: p.articleId, nom: [String(p.nomProduit || '').trim() || a?.nom || '', formatLisible(p.format || '') || p.format || ''].filter(Boolean).join(', '),
       banniere: p.banniere, attendu: typeof p.offre === 'number' ? argent(p.offre) : String(p.offre ?? ''), source: p.source || '', verdict, prixVu, creeLe: new Date().toISOString() }); });
     toast(verdict === 'exact' ? 'Noté : prix exact' : 'Noté : prix différent');
     vueSuivi(v, entete, brancher);
