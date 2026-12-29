@@ -38,6 +38,7 @@ import { ouvrirListeManuscrite, photoEnMagasin, identifierArticle, remplacerArti
 import { ajouterTache, traiterFile, nbEnAttente } from './attente.js';
 import { htmlVerdictListe, htmlDernierAchat, htmlAchats } from './recu.js';
 import { absenceASignaler } from './liste-recu.js';
+import { majCloche, brancherAlertes } from './vue-alertes.js';
 import { magasinDuPrix } from './lignes-recu.js';
 import * as P from './produits.js';
 import { jourQuebec } from './couverture-circulaires.js';
@@ -92,6 +93,7 @@ function majEntete() {
 }
 
 $$('#onglets button').forEach((b) => b.onclick = () => { onglet = b.dataset.onglet; rendre(); });
+brancherAlertes({ ouvrirFiche: (articleId, ligneId) => ficheArticle(articleId, ligneId) });
 S.abonner(() => rendre());
 // v202 — mode membre changé (Mon foyer, ou décidé au démarrage de la synchro) : redessiner
 document.addEventListener('mode-membre', () => { if (!document.querySelector('dialog[open]')) rendre(); });
@@ -144,6 +146,7 @@ document.addEventListener('compter-points', () => { if (document.body.classList.
 export function rendre() {
   appliquerRegistre(S.get().bannieres);   // bannières ajoutées depuis Flipp : disponibles dans Magasins
   majEntete();
+  majCloche();   // v213 : rappels de produits et rabais qui finissent (maquette alertes-v1)
   // v202 — mode membre (maquette famille-v1) : onglet Magasins caché ; s'il était ouvert, retour à la Liste
   const membre = estModeMembre();
   if (membre && ONGLETS_CACHES_MEMBRE.includes(onglet)) onglet = 'liste';

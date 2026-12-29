@@ -89,6 +89,31 @@ body:not(.onglet-liste) .barre-liste:has(.total-liste:empty) { display: none; }
 .cal-j.auj { background: rgba(255,213,79,.30); box-shadow: inset 0 0 0 1.5px #ffd54f; }
 .cal-coupure { justify-self: start; width: 0; margin-left: -3px; border-left: 2.5px solid currentColor; border-radius: 2px; opacity: .85; }
 @media (min-width: 560px) { .cal-g { grid-template-columns: repeat(7, 36px); } .cal-entete .cal-m { font-size: 14px; min-width: 64px; } }
+/* v213 — Cloche des alertes, en haut à droite de l'en-tête ; pastille rouge s'il y a un rappel de produit */
+header { position: relative; }
+header .cal-entete { padding-right: 38px; }   /* la place de la cloche */
+.cloche-entete { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: 6px; width: 36px; height: 36px; border: 0; border-radius: 10px;
+  background: var(--entete-tuile, rgba(0,0,0,.22)); color: inherit; display: grid; place-items: center; cursor: pointer; z-index: 2; }
+.cloche-entete i { position: absolute; top: -4px; right: -4px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: #ffd54f; color: #3a2a00;
+  font: 700 12px/19px system-ui, sans-serif; font-style: normal; box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+.cloche-entete i.rappel { background: #c0392b; color: #fff; }
+body.saisie-active .cloche-entete { opacity: .25; pointer-events: none; }
+.al-sect { display: flex; justify-content: space-between; gap: 8px; margin: 14px 2px 4px; font-size: 13px; font-weight: 600; }
+.al-sect span:last-child { color: var(--doux); font-weight: 400; }
+.al-carte { display: grid; gap: 4px; width: 100%; text-align: left; font: inherit; color: inherit; border: 1px solid var(--ligne); border-radius: 12px;
+  background: var(--carte); padding: 10px 12px; margin-top: 6px; cursor: pointer; }
+.al-carte.rappel { border-color: var(--rouge); }
+.al-h { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: baseline; }
+.al-px { white-space: nowrap; font-variant-numeric: tabular-nums; } .al-px s { font-weight: 400; }
+.al-l { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.al-carte .doux, .al-l .doux { color: var(--doux); font-size: 12px; }
+.al-fin { color: var(--ambre); font-size: 12px; font-weight: 600; } .al-raison { color: var(--rouge); font-size: 13px; }
+.al-titre { margin: 12px 2px 8px; font-size: 19px; }
+.al-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 14px; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--ligne); border-radius: 12px; font-size: 14px; }
+.al-dl dt { color: var(--doux); } .al-dl dd { margin: 0; text-align: right; }
+.al-codes { display: grid; gap: 6px; } .al-codes span { background: var(--gris-fond); border-radius: 8px; padding: 8px 10px; font: 600 14px/1.4 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+a.al-lien { border: 1px solid var(--ligne); border-radius: 10px; padding: 9px 12px; background: var(--carte); color: var(--texte); font-weight: 600; }
+.al-large { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-top: 8px; text-decoration: none; }
 .barre-liste { position: relative; display: flex; align-items: center; height: 40px; max-width: 720px; margin: 0 auto; }
 .tuile-scan { width: 96px; height: 38px; border-radius: 10px; border: 0; background: var(--entete-tuile, rgba(0,0,0,.22));
   color: inherit; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; flex: none; }
@@ -1045,6 +1070,8 @@ try { var s = localStorage.getItem('epicerie.skin'); if (s && s !== 'classique')
 <header id="entete">
   <!-- Calendrier : 2 semaines (dimanche → samedi), aujourd'hui en jaune, coupure des rabais jeudi / mercredi (app/calendrier.js) -->
   <div class="cal-entete" id="calEntete" role="group" aria-label="Calendrier des rabais"></div>
+  <!-- v213 : cloche des alertes (rappels de produits, rabais qui finissent) : app/vue-alertes.js -->
+  <button type="button" class="cloche-entete" id="btnAlertes" aria-label="Alertes"></button>
   <!-- Barre de l'onglet Liste : lecteur de code-barres · total · ajout (visible seulement sur l'onglet Liste) -->
   <div class="barre-liste">
     <button class="tuile-scan" id="btnScan" aria-label="Lire un code-barres">
