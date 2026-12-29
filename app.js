@@ -37,6 +37,7 @@ surveillerMisesAJour(); // « Mise à jour disponible — Oui / Non »
 import { ouvrirListeManuscrite, photoEnMagasin, identifierArticle, remplacerArticle } from './manuscrit.js';
 import { ajouterTache, traiterFile, nbEnAttente } from './attente.js';
 import { htmlVerdictListe, htmlDernierAchat, htmlAchats } from './recu.js';
+import { absenceASignaler } from './liste-recu.js';
 import * as P from './produits.js';
 import { jourQuebec } from './couverture-circulaires.js';
 import { aRelier, appliquerFamilles, rattacher } from './rattacher.js';
@@ -669,7 +670,7 @@ function htmlItem(l, a) {
   // Notes et avertissements, du plus important au moins important (2 lignes au plus)
   const notes = [];
   if (l.indisponible) notes.push(`<span class="doux">🚫 Pas disponible${l.indisponible.le ? ` (${esc(new Date(`${l.indisponible.le}T12:00`).toLocaleDateString('fr-CA', { day: 'numeric', month: 'short' }))})` : ''} — garde le doigt 3 s pour le remettre</span>`);
-  const verdict = htmlVerdictListe(l.recu);
+  const verdict = htmlVerdictListe(l.recu, absenceASignaler(S.get(), l));
   if (verdict) notes.push(verdict.replace('<div class="item-recu', '<span class="item-recu').replace(/<\/div>$/, '</span>'));
   if (a.rappel) notes.push('<span class="ep-alerte">⚠️ Rappel ou avis sur ce produit</span>');
   if (l.note) notes.push(`<span>📝 ${esc(l.note)}</span>`);
@@ -2656,7 +2657,7 @@ export function ficheArticle(articleId, ligneId) {
       ? `<div class="alerte ambre" style="margin-bottom:10px">${c.manquants.length || c.alertes.length ? `À compléter (${c.ok}/${c.total}) : ${c.manquants.map((m) => `${m.icone} ${esc(m.texte)} ${ign(m.cle, `${m.icone} ${m.texte} manquant`)}`).join(' · ')}${c.alertes.map((t) => `<br>⚠️ ${esc(t)} ${ign(P.cleAvert(t), t)}`).join('')}` : ''}${k}${histo}</div>`
       : histo ? `<div class="doux" style="margin-bottom:10px">${histo}</div>` : ''; })()}
     ${htmlDernierAchat(l?.recu?.absent ? null : (l?.recu || a.dernierAchat), a.id)}
-    ${l?.recu?.absent ? `<div class="alerte" style="margin-bottom:10px">🧾 Ce produit n'est pas sur la facture du ${esc(l.recu.date || '')}${l.recu.banniere ? ` (${esc(nomBanniere(l.recu.banniere))})` : ''}.</div>` : ''}
+    ${absenceASignaler(e, l) ? `<div class="alerte" style="margin-bottom:10px">🧾 Ce produit n'est pas sur la facture du ${esc(l.recu.date || '')}${l.recu.banniere ? ` (${esc(nomBanniere(l.recu.banniere))})` : ''}.</div>` : ''}
     ${htmlAchats(a.id)}
     <div id="fChoix">${htmlMeilleursChoix(a)}</div>
     ${htmlPreferes(a, e)}

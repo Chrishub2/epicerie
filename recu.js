@@ -11,18 +11,11 @@ import { gtinVariantes, chiffreControle, analyserFormat, formatLisible, normalis
 import * as P from './produits.js';
 import { BANNIERES } from './demo-data.js';
 import { analyserPlu, infosPlu } from './plu.js';
-import { enfantsGenerique } from './arbre-recherche.js';
-import { familleDe } from './visuels.js';
 import { decompositionRecu, programmeDe } from './points.js';
 import { valeurPoints } from './fidelite.js';
 import { verifierPrix, reunir } from './verif-recu.js';
+import { ligneCouvre, classerListe } from './liste-recu.js';
 
-/** Une ligne de liste couvre-t-elle cette fiche ? La sienne, ou une ligne générique (niveau 1 ou 2, v117) dont elle est une fiche dessous. */
-function ligneCouvre(etat, ligne, articleId) {
-  if (ligne.articleId === articleId) return true;
-  const g = etat.articles.find((a) => a.id === ligne.articleId);
-  return !!g?.estGenerique && enfantsGenerique(g, etat.articles, familleDe).some((a) => a.id === articleId);
-}
 /**
  * Deux notes d'une ligne du reçu (demande de Chris, 25 nov. 2026) :
  * fiche = la fiche produit reliée (ou null) ; liste = 'coche' (article de ta liste coché par ce reçu),
@@ -666,10 +659,11 @@ export const texteBilan = (b) => b ? `${b.relies} produit(s) relié(s) à ton ca
 const dateCourte = (d) => (d ? new Date(`${d}T12:00`).toLocaleDateString('fr-CA', { day: 'numeric', month: 'short' }) : '');
 
 /** Ligne du haut de l'encadré de la liste : « payé le bon prix ? » selon la facture. */
-export function htmlVerdictListe(v) {
-  if (!v) return '';
+/** absence : 'oublie' ou 'panier' (absenceASignaler, liste-recu.js) ; sinon un article absent du reçu n'est pas une alerte. */
+export function htmlVerdictListe(v, absence = null) {
+  if (!v || (v.absent && !absence)) return '';
   const ou = `${v.banniere ? nomBanniere(v.banniere) + ', ' : ''}${dateCourte(v.date)}`;
-  if (v.absent) return `<div class="item-recu ecart">🧾 ! Pas trouvé sur la facture (${esc(ou)})</div>`;
+  if (v.absent) return `<div class="item-recu ecart">🧾 ! ${absence === 'oublie' ? 'Oublié' : 'Coché, mais pas sur la facture'} (${esc(ou)})</div>`;
   const p = (x) => `${argent(x)}${v.unite || ''}`;
   if (v.statut === 'ok') return `<div class="item-recu ok">🧾 ✓ Bon prix selon la facture : ${p(v.paye)} (${esc(ou)})</div>`;
   if (v.statut === 'moins') return `<div class="item-recu ok">🧾 ✓ Payé moins cher : ${p(v.paye)} au lieu de ${p(v.attendu)} (${esc(ou)})</div>`;
@@ -824,6 +818,53 @@ export function basculerDeTrop(recuId, cle) {
   });
 }
 
+// v211 — « Ta liste ce jour-là » (liste-recu.js, testé). Lignes retirées depuis cet écran : gardées jusqu'à la fermeture de l'app, pour « Annuler ».
+const retirees = new Map();   // recuId → Map(id de l'article du jour → ligne de liste)
+const listeDuJour = (r) => classerListe(S.get(), r, retirees.get(r.id));
+
+/** Retire de ta liste ces articles du jour, ou les remet s'ils viennent d'être retirés ici. */
+export function basculerRetrait(recuId, ids) {
+  const r = (S.get().recus || []).find((x) => x.id === recuId), c = r && listeDuJour(r);
+  if (!c) return;
+  const memo = retirees.get(recuId) || new Map(); retirees.set(recuId, memo);
+  const vises = [...c.oublies, ...c.achetes].filter((x) => ids.includes(x.id));
+  const remettre = vises.every((x) => x.retire);
+  S.maj((e) => {
+    for (const x of vises) {
+      if (remettre) {
+        // Nouvel id : l'ancien est peut-être déjà marqué supprimé dans la base, et cette suppression reviendrait l'effacer
+        const l = memo.get(x.id); e.liste.push({ ...l, id: S.uid('l'), cree: l.cree || r.cree }); memo.delete(x.id);
+      } else if (!x.retire) {
+        const i = e.liste.findIndex((l) => l.id === x.ligneId);
+        if (i >= 0) memo.set(x.id, e.liste.splice(i, 1)[0]);
+      }
+    }
+  });
+}
+
+function htmlListeDuJour(r) {
+  const c = listeDuJour(r);
+  if (!c) return '';
+  const ban = esc(nomBanniere(r.banniere)), s = (n) => (n > 1 ? 's' : '');
+  const li = (x, sous, droite = '') => `<li class="rc-lj"><span>${esc(x.nom)}${sous ? `<small>${sous}</small>` : ''}</span>${droite}</li>`;
+  const grp = (cle, titre, xs, rendu, bas = '') => (xs.length ? `<details class="rc-groupe" data-g="${cle}"><summary>${titre}<span class="rc-n">${xs.length}</span></summary><ul class="rc-liste">${xs.map(rendu).join('')}</ul>${bas}</details>` : '');
+  const n = c.oublies.filter((x) => !x.retire).length;
+  const partis = c.achetes.length > 0 && c.achetes.every((x) => x.retire), nA = c.achetes.filter((x) => partis || !x.retire).length;
+  const etat = n ? `<div class="rc-bilan ambre"><b>${n} article${s(n)} oublié${s(n)} chez ${ban}</b><span>${n > 1 ? 'Ils restent' : 'Il reste'} sur ta liste</span></div>`
+    : c.oublies.length ? `<div class="rc-bilan"><b>✓ Plus rien à reprendre chez ${ban}</b></div>`
+    : `<div class="rc-bilan"><b>✓ Rien d'oublié chez ${ban}</b></div>`;
+  return `<h3 class="rc-h">Ta liste ce jour-là <span class="doux">${c.total} article${s(c.total)}</span></h3>${etat}
+    <ul class="rc-liste rc-cartes" style="margin-top:8px">${c.oublies.map((x) => `<li class="rc-carte rc-double rc-oubli"><span><b class="${x.retire ? 'rc-barre' : ''}">${esc(x.nom)}</b><small>${x.retire ? 'Retiré de ta liste' : x.dernier ? `Dernier achat trouvé : ${esc(dateCourte(x.dernier.date))}` : 'Aucun achat trouvé'}</small></span>
+      <button type="button" class="rc-retrait" data-retrait="${esc(x.id)}" aria-pressed="${x.retire}" aria-label="${x.retire ? 'Annuler' : 'Plus besoin'} : ${esc(x.nom)}">${x.retire ? 'Annuler' : 'Plus besoin'}</button></li>`).join('')}</ul>
+    ${c.panier.length + c.ailleurs.length + c.sans.length + c.achetes.length ? '<h3 class="rc-h">Le reste de ta liste</h3>' : ''}
+    ${grp('panier', 'Cochés, mais pas sur le reçu', c.panier, (x) => li(x))}
+    ${grp('ailleurs', 'Prévus ailleurs', c.ailleurs, (x) => li(x, '', logo(x.banniere)))}
+    ${grp('sans', 'Sans magasin choisi', c.sans, (x) => li(x))}
+    ${grp('achetes', partis ? '✓ Retirés de ta liste' : 'Déjà achetés, encore sur ta liste', c.achetes.filter((x) => partis || !x.retire),
+    (x) => li(x, [x.achat.recuId === r.id ? 'Sur ce reçu' : esc(dateCourte(x.achat.date)), x.achat.sur ? '' : 'à vérifier'].filter(Boolean).join(' · '), x.achat.banniere ? logo(x.achat.banniere) : ''),
+    `<div class="rc-details"><button type="button" class="rc-retrait large" data-retrait="${esc(c.achetes.filter((x) => partis || !x.retire).map((x) => x.id).join(' '))}" aria-pressed="${partis}">${partis ? '✓ Retirés · Annuler' : nA > 1 ? `Retirer les ${nA} de ma liste` : 'Le retirer de ma liste'}</button></div>`)}`;
+}
+
 /** Écran à montrer au comptoir : quoi corriger, et de quoi retrouver la transaction. */
 function htmlComptoir(r, V, nomDe) {
   const L = r.lignes || [];
@@ -938,6 +979,7 @@ export function htmlDetail(r) {
     ${V.doubles.length ? `${titre('Passés plus d\'une fois', V.doubles.length)}<ul class="rc-liste rc-cartes">${V.doubles.map((d) => `<li class="rc-carte rc-double">
       <div class="rc-c1"><span>${esc(nomDe(L[d.lignes[0]]))}</span><span class="rc-px">×${d.n} · ${argent(d.n * d.prix)}</span></div>
       <button type="button" class="rc-trop" data-trop="${esc(d.cle)}" aria-pressed="${d.deTrop}">Un de trop${d.deTrop ? ` · ${argent(d.prix)}` : ''}</button></li>`).join('')}</ul>` : ''}
+    ${htmlListeDuJour(r)}
     <h3 class="rc-h">Le reste du reçu</h3>
     ${groupe('✓ Même prix que la dernière fois', G.meme, (x) => fois(x.i))}
     ${groupe(`✓ Au prix vu chez ${esc(ban)}`, G.affiche, (x) => sousRabais(L[x.i]))}

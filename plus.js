@@ -17,6 +17,7 @@ import { messageCompte, estModeMembre, ecrireModeMembre, filtrerMenuPlus, SECTIO
 import { aPhotoPro, photoDe } from './visuels.js';
 import { texteRecherche, sansAccents as sansAccentsNom } from './noms.js';
 import { monterCirculaires, cleMontage, aRemonter } from './circulaires.js';
+import { listeAGarder } from './liste-recu.js';
 import { natureLigne, etatLigne, candidatsLignes, choixEvident, ressemblanceMutuelle, lignesIdentiques, listeDuRecu, articleListeDeLigne } from './lignes-recu.js';
 import { gtinVariantes, formatLisible } from './normalise.js';
 import { valeurPoints, echangeable, unite, programme as regleProgramme } from './fidelite.js';
@@ -1097,10 +1098,9 @@ async function enregistrerRecu(blobs, lu, lienListe = null) {
   const date = new Date().toISOString();
   // v172 : la liste du jour est gardée avec le reçu (ses lignes quittent la liste ensuite) : pour « ligne du reçu → ta liste »
   const e0 = S.get();
-  const listeJour = (lienListe?.mode === 'panier' ? e0.liste.filter((l) => lienListe.ids.includes(l.id)) : e0.liste).slice(0, 200)
-    .map((l) => ({ id: l.id, articleId: l.articleId, nom: e0.articles.find((a) => a.id === l.articleId)?.nom || '', note: l.note || '' }));
+  const gardee = listeAGarder(e0, lienListe);   // v211 : avec le magasin prévu, et les non cochés quand le reçu vient d'un panier
   S.maj((x) => {
-    (x.recus ||= []).unshift({ ...(lu || {}), ...(lienListe ? { lienListe } : {}), ...(listeJour.length ? { listeJour } : {}), id, photoId: photoIds[0], photoIds, cree: date, statut: lu ? 'lu' : 'à lire', par: x.utilisateur });
+    (x.recus ||= []).unshift({ ...(lu || {}), ...(lienListe ? { lienListe } : {}), ...gardee, id, photoId: photoIds[0], photoIds, cree: date, statut: lu ? 'lu' : 'à lire', par: x.utilisateur });
     photoIds.forEach((p, i) => x.photos.push({ id: p, type: 'recu', articleId: null, date, prise_par: x.utilisateur, note: `Reçu ${i + 1}/${photoIds.length}` }));
   });
   return id;
@@ -1137,21 +1137,25 @@ export async function ouvrirDetailRecu(id) {
     })).catch(() => {});
     $$('.rc-preuve a', c).forEach((a) => a.addEventListener('click', (ev) => ev.stopPropagation()));
     // v209 : « Un de trop » (gardé avec le reçu) et l'écran à montrer au comptoir
-    $$('[data-trop]', c).forEach((b) => b.addEventListener('click', () => {
-      // L'écran est redessiné : le bouton touché reste au même endroit, les groupes ouverts restent ouverts
-      const cle = b.dataset.trop, y = b.getBoundingClientRect().top;
-      const nomGroupe = (d) => $('summary', d)?.firstChild?.textContent;
+    // L'écran est redessiné : le bouton touché reste au même endroit, les groupes ouverts restent ouverts
+    const redessiner = (b, attribut, action) => {
+      const cle = b.dataset[attribut], y = b.getBoundingClientRect().top;
+      const nomGroupe = (d) => d.dataset.g || $('summary', d)?.firstChild?.textContent;
       const ouverts = $$('details[open]', c).map(nomGroupe);
-      R.basculerDeTrop(r.id, cle);
+      action(cle);
       ouvrirDetailRecu(r.id).then(() => {
         $$('details', c).forEach((d) => { if (ouverts.includes(nomGroupe(d))) d.open = true; });
-        const b2 = $$('[data-trop]', c).find((z) => z.dataset.trop === cle);
-        let p = b2?.parentElement;
+        const b2 = $$(`[data-${attribut}]`, c).find((z) => z.dataset[attribut] === cle);
+        if (!b2) return;
+        let p = b2.parentElement;
         while (p && !(p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
         if (p) p.scrollTop += b2.getBoundingClientRect().top - y;
-        b2?.focus({ preventScroll: true });
+        b2.focus({ preventScroll: true });
       });
-    }));
+    };
+    $$('[data-trop]', c).forEach((b) => b.addEventListener('click', () => redessiner(b, 'trop', (cle) => R.basculerDeTrop(r.id, cle))));
+    // v211 : « Plus besoin » / « Retirer les N de ma liste », et « Annuler »
+    $$('[data-retrait]', c).forEach((b) => b.addEventListener('click', () => redessiner(b, 'retrait', (cle) => R.basculerRetrait(r.id, cle.split(' ')))));
     const comptoir = $('#rcComptoir', c), ecran = $('#rcEcran', c), outils = $('#rcOutils', c);
     const montrerComptoir = (oui) => { comptoir.hidden = !oui; ecran.hidden = oui; outils.hidden = oui; comptoir.scrollIntoView?.({ block: 'start' }); };
     $('[data-comptoir]', c)?.addEventListener('click', () => montrerComptoir(true));

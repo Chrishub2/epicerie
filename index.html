@@ -555,6 +555,15 @@ button.btn.rv-second { width: 100%; }
 .rc-bilan.mal { background: var(--rouge-fond); color: var(--rouge); }
 .rc-bilan.neutre { background: var(--gris-fond); color: var(--texte); }
 .rc-double { cursor: default; }
+/* v211 — ta liste face au reçu (maquette articles-oublies-v1) */
+.rc-bilan.ambre { background: var(--ambre-fond); color: var(--ambre); }
+.rc-oubli { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.rc-oubli small, .rc-lj small { display: block; font-size: 12px; color: var(--doux); }
+.rc-barre { text-decoration: line-through; color: var(--doux); }
+.rc-retrait { min-height: 40px; padding: 8px 12px; font: inherit; font-size: 13.5px; border-radius: 10px; border: 1px solid var(--ligne); background: var(--gris-fond); color: var(--texte); cursor: pointer; }
+.rc-retrait[aria-pressed="true"] { background: var(--vert-fond); border-color: var(--vert); color: var(--vert); font-weight: 600; }
+.rc-retrait.large { width: 100%; margin-top: 8px; }
+.rc-lj { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 2px; border-top: 1px solid var(--ligne); font-size: 14px; }
 .rc-trop { margin-top: 8px; min-height: 40px; padding: 8px 14px; font: inherit; font-size: 13.5px; border-radius: 10px; border: 1px solid var(--ligne); background: var(--gris-fond); color: var(--texte); cursor: pointer; }
 .rc-trop[aria-pressed="true"] { background: var(--rouge-fond); border-color: var(--rouge); color: var(--rouge); font-weight: 600; }
 .rc-grand { font-size: 17px; display: flex; justify-content: space-between; }
